@@ -1,10 +1,10 @@
 ﻿# Служба gateway server
 
-Version 1.0.7
+Version 1.0.8
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261103-090725
+Дата и время последнего изменения: 261127-104936
 
 ## Windows
 
@@ -37,7 +37,7 @@ Default name RemoteWatchGateway, виртуальный account NT SERVICE\Remot
 без пароля, automatic start. Install создаёт остановленную службу и выдаёт scoped
 права на venv/configs и свои writable dirs; глобальный Python не перенастраивается.
 При другом администраторе явно укажите --operator-sid обычного оператора.
-Переменные token_env интерактивного окна служба автоматически не наследует.
+Переменные из полей *_token_env интерактивного окна служба автоматически не наследует.
 
 Остановка и удаление:
 

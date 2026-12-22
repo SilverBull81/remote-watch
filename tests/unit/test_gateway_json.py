@@ -1,10 +1,10 @@
 ﻿# Проверки JSON-конфигурации gateway и выбора способа запуска.
 #
-# Version 1.0.8
+# Version 1.0.9
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-164146
+# Дата и время последнего изменения: 261127-104936
 #
 # Функции:
 # -> document(): Синтетический файл настроек без секретов
@@ -173,7 +173,7 @@ def test_json_rejects(
     if case == "unknown":
         value["PRIVATE_VALUE"] = True
     elif case == "version":
-        value["schema_version"] = 2
+        value["schema_version"] = 3
     elif case == "bool_version":
         value["schema_version"] = True
     elif case == "empty":

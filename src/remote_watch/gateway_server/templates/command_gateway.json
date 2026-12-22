@@ -1,16 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "state_dir": "../data/commands",
-  "targets": {
-    "one": {
-      "service": "app1",
-      "environment": "production",
-      "region": "region-1",
-      "host": "app-host",
-      "instance_id": "one"
-    }
-  },
-  "scope_sets": {
+  "command_sets": {
     "control": [
       "command:status",
       "command:check_load",
@@ -18,32 +9,38 @@
       "command:resume_load"
     ]
   },
-  "principals": [
+  "app_clients": [
     {
       "name": "one",
-      "targets": [
-        "one"
-      ],
-      "scope_set": "control",
-      "token_env": "RW_COMMAND_APP1_TOKEN"
+      "instances": {
+        "one": {
+          "service": "app1",
+          "environment": "production",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "one"
+        }
+      },
+      "command_set": "control",
+      "gateway_token_env": "RW_COMMAND_APP1_TOKEN"
     }
   ],
-  "sources": [
+  "remote_command_sources": [
     {
-      "source_id": "telegram",
+      "source_name": "telegram",
       "provider": "telegram",
       "display_mode": "full",
       "settings": {
-        "token_env": "RW_TELEGRAM_BOT_TOKEN"
+        "telegram_token_env": "RW_TELEGRAM_BOT_TOKEN"
       },
-      "access": [
+      "sender_access": [
         {
-          "actor_id": "123456789",
-          "conversation_id": "123456789",
-          "targets": [
+          "user_id": "123456789",
+          "chat_id": "123456789",
+          "app_client_instances": [
             "one"
           ],
-          "scope_set": "control"
+          "command_set": "control"
         }
       ]
     }

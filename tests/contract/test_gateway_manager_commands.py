@@ -1,10 +1,10 @@
 ﻿# Проверки командного процесса под manager и восстановления источника без живых провайдеров.
 #
-# Version 1.1.1
+# Version 1.1.2
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261127-003516
+# Дата и время последнего изменения: 261127-105613
 #
 # Тесты:
 # -> test_command_process(): Настоящий hub и SQLite с подставным временем и входящим провайдером.
@@ -124,8 +124,9 @@ def test_command_process(
     config_path.write_bytes(example.read_bytes())
     if partial:
         raw = json.loads(config_path.read_bytes())
-        raw["sources"].append({**raw["sources"][0], "source_id": "rejected-reader",
-                               "settings": {"token_env": "TEST_REJECTED_READER"}})
+        sources = raw["remote_command_sources"]
+        sources.append({**sources[0], "source_name": "rejected-reader",
+                        "settings": {"telegram_token_env": "TEST_REJECTED_READER"}})
         config_path.write_text(json.dumps(raw), encoding="utf-8")
     script = base / "command_test_child.py"
     script.write_text("""import asyncio,sys,time

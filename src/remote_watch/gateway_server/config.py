@@ -1,10 +1,10 @@
 ﻿# Общие настройки развёртывания сервера и их проверка без запуска серверов.
 #
-# Version 1.1.0
+# Version 1.1.1
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261126-235708
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> DeploymentConfigError: Безопасная ошибка общего конфига
@@ -72,7 +72,7 @@ from remote_watch.local_logging import _MONTHS
 
 from .._config_diagnostics import JSON_HINTS, json_location, json_syntax_location, json_syntax_reason
 from .._validation import require_int, require_text
-from .application import ApplicationConfig, application_config
+from .application import AlertRecipientsError, ApplicationConfig, application_config
 from .policy import RestartPolicy, _bounded_seconds
 
 #------------------------------------------------------------------------------------------------------------------
@@ -124,7 +124,7 @@ class DeploymentConfigError(ValueError):
                  "control_access", "control_io")
         fields = ("config", "schema_version", "endpoint", "control_dir", "log_dir", "notifications",
                   "commands", "caddy", "lifecycle", "restart", "application", "application.icon_path",
-                  "trusted_time")
+                  "trusted_time", "application.alerts.remote_recipients")
         self.code = code if code in codes else "config_value"
         self.field = field_name if field_name in fields else "config"
         self.component_code: str | None = None
@@ -134,11 +134,14 @@ class DeploymentConfigError(ValueError):
             "config_missing": "В указанном объекте отсутствует обязательное поле. Сверьте его с шаблоном.",
             "config_unknown": "В объекте есть неизвестные поля. Сверьте их с шаблоном.",
             "config_object": "В указанном поле нужен JSON-объект {...}.",
-            "config_schema": "В schema_version требуется целое число 1.",
+            "config_schema": "В schema_version требуется целое число 1 или 2.",
             "misplaced_trusted_time": "Перенесите trusted_time на верхний уровень JSON из commands.config.",
             "config_json": "Проверьте синтаксис JSON и сохраните файл в UTF-8.",
             "config_read": "Проверьте путь к JSON и права чтения файла.",
             "config_size": "Размер JSON не должен превышать 1 MiB.",
+            "config_value": ("Укажите до восьми получателей напрямую либо перечислите разные имена "
+                             "из notifications.config в from_notification_gateway."
+                             if self.field == "application.alerts.remote_recipients" else None),
             "path_unavailable": "Проверьте наличие и тип файла или каталога.",
             "control_access": "Операция с каталогом управления запрещена. Для установленной службы "
                               "используйте start-service.cmd. Для консольного режима проверьте права "
@@ -164,7 +167,7 @@ class DeploymentConfigError(ValueError):
                         "config_size": "Размер JSON не должен превышать 1 MiB.",
                         "config_json": "Проверьте UTF-8, синтаксис JSON и отсутствие повторяющихся ключей.",
                         "config_fields": "Сверьте обязательные и допустимые поля с шаблоном JSON.",
-                        "config_schema": "В schema_version требуется целое число 1.",
+                        "config_schema": "В schema_version требуется целое число 1 или 2.",
                     }.get(component_error.code, "Проверьте указанный раздел настроек уведомлений.")
 
         super().__init__(f"Invalid deployment: code={self.code} field={self.field}")
@@ -437,7 +440,8 @@ def load_control_directory(
     try:
         location = Path(path).resolve()
         root = _read_json(location)
-        if type(root) is not dict or type(root.get("schema_version")) is not int or root["schema_version"] != 1:
+        version = root.get("schema_version") if type(root) is dict else None
+        if type(version) is not int or version not in (1, 2):
             raise DeploymentConfigError("config_schema", "schema_version")
         return _path(location, root["control_dir"])
     except DeploymentConfigError:
@@ -472,7 +476,7 @@ def load_deployment_config(
         root, document = _read_document(location)
         _object(root, {"schema_version", "endpoint", "control_dir", "log_dir"},
                 {"notifications", "commands", "caddy", "lifecycle", "restart", "application"})
-        if type(root["schema_version"]) is not int or root["schema_version"] != 1:
+        if type(root["schema_version"]) is not int or root["schema_version"] not in (1, 2):
             raise DeploymentConfigError("config_schema", "schema_version")
 
         section = "endpoint"
@@ -512,7 +516,17 @@ def load_deployment_config(
         restart = RestartPolicy(**value)
 
         section = "application"
-        application = application_config(root.get(section, {}), location.parent)
+        version = root["schema_version"]
+        notification = components.get("notifications")
+        from ..gateway.notification_json_config import NotificationGatewayConfigError
+
+        try:
+            application = application_config(root.get(section, {}), location.parent, version=version,
+                                             notification_config=notification.config if notification else None)
+        except NotificationGatewayConfigError as error:
+            raise DeploymentConfigError("component_config", "notifications", component_error=error) from None
+        except AlertRecipientsError:
+            raise DeploymentConfigError("config_value", "application.alerts.remote_recipients") from None
         if application.icon_path is not None and not application.icon_path.is_file():
             raise DeploymentConfigError("path_unavailable", "application.icon_path")
 

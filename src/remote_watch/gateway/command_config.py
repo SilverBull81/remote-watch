@@ -1,10 +1,10 @@
 ﻿# Явные JSON-настройки командного сервера и клиента приложения.
 #
-# Version 1.1.0
+# Version 1.1.1
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261126-232526
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> CommandConfigError: Безопасная ошибка с названием раздела настроек
@@ -31,6 +31,8 @@
 # -> _read_command_document(): Чтение схемы вместе с текстом для координат ошибок.
 #
 # -> _gateway(): Проверка разделов серверного JSON
+#
+# -> _instances(): Проверка адресов и полных Identity экземпляров.
 #
 # -> _scope_sets(): Проверка именованных наборов без раскрытия их имён в ошибках.
 #
@@ -66,7 +68,7 @@ from secrets import token_hex
 from typing import Any
 
 from remote_watch._config_diagnostics import JSON_HINTS, json_location, json_syntax_location, json_syntax_reason
-from remote_watch._credentials import CredentialError, resolve_token, validate_credentials
+from remote_watch._credentials import CredentialError, credential_options, resolve_token, validate_credentials
 from remote_watch.adapters.command_http import HttpsCommandTransport
 from remote_watch.adapters.ntfy_commands import NtfyCommandConfig
 from remote_watch.adapters.telegram_commands import TelegramCommandConfig
@@ -139,20 +141,26 @@ class CommandConfigError(ValueError):
         # column — номер столбца; сам фрагмент строки не выводится.
         # json_reason — известная причина ошибки JSON, без текста и значений файла.
 
-        pattern = (r"(?:config(?:\.(?:schema_version|state_dir|targets|principals|"
-                   r"sources|scope_sets|trusted_time))?|schema|"
+        pattern = (r"(?:config(?:\.(?:schema_version|state_dir|targets|principals|sources|scope_sets|"
+                   r"app_clients|remote_command_sources|command_sets|trusted_time))?|schema|"
                    r"targets(?:\[[0-9]{1,2}\](?:\.(?:service|environment|region|host|instance_id))?)?|"
                    r"hub|state_dir|trusted_time(?:\.sources(?:\[[0-3]\]"
-                   r"(?:\.(?:provider|endpoint|accuracy|timeout))?)?)?|scope_sets(?:\[[0-9]{1,2}\])?|"
-                   r"client(?:\.(?:schema_version|token|token_env|identity|commands|endpoint|ca_file|"
-                   r"state_file|owner_id|allow_loopback_http|display_mode))?|"
-                   r"principals(?:\[[0-9]{1,2}\])?(?:\.(?:token|token_env|name|targets|scopes|scope_set))?|"
-                   r"sources(?:\[[0-9]\])?(?:\.source_id|\.provider|\.display_mode|"
-                   r"\.settings(?:\.(?:token|token_env|topic|reply_topic|actor_id|private_topic_confirmed))?|"
-                   r"\.access(?:\[[0-9]{1,3}\])?(?:\.(?:targets|scopes|scope_set|actor_id|conversation_id))?)?)")
+                   r"(?:\.(?:provider|endpoint|accuracy|timeout))?)?)?|"
+                   r"(?:scope_sets|command_sets)(?:\[[0-9]{1,2}\])?|"
+                   r"client(?:\.(?:schema_version|(?:gateway_)?token(?:_env)?|identity|commands|endpoint|"
+                   r"ca_file|state_file|owner_id|allow_loopback_http|display_mode))?|"
+                   r"(?:principals|app_clients)(?:\[[0-9]{1,2}\])?"
+                   r"(?:\.(?:(?:gateway_)?token(?:_env)?|name|targets|scopes|scope_set|command_set)|"
+                   r"\.instances(?:\[[0-9]{1,2}\](?:\.(?:service|environment|region|host|instance_id))?)?)?|"
+                   r"(?:sources|remote_command_sources)(?:\[[0-9]\])?(?:\.(?:source_id|source_name|provider|"
+                   r"display_mode)|\.settings(?:\.(?:(?:telegram_|ntfy_)?token(?:_env)?|topic|reply_topic|"
+                   r"actor_id|private_topic_confirmed|endpoint|allow_loopback_http))?|"
+                   r"\.(?:access|sender_access)(?:\[[0-9]{1,3}\])?(?:\.(?:targets|scopes|scope_set|"
+                   r"command_set|app_client_instances|actor_id|conversation_id|chat_id|user_id))?)?)")
         self.field = field if type(field) is str and re.fullmatch(pattern, field) else "config"
         known = {"config_value", "config_read", "config_json", "config_size", "config_schema",
                  "duplicate_principal_token", "duplicate_principal_name", "duplicate_identity",
+                 "duplicate_instance",
                  "unknown_target", "unassigned_target", "duplicate_source", "duplicate_provider",
                  "credential_source", "credential_environment", "credential_value", "source_acl",
                  "ca_read", "ca_invalid", "endpoint_invalid", "config_missing", "config_unknown",
@@ -166,7 +174,8 @@ class CommandConfigError(ValueError):
             "unknown_scope_set": "Указанный набор отсутствует в scope_sets; проверьте определение и ссылку.",
             "duplicate_principal_token": "У каждого приложения должен быть свой командный токен.",
             "duplicate_principal_name": "Имена principals должны различаться.",
-            "duplicate_identity": "Каждая Identity должна принадлежать ровно одному principal.",
+            "duplicate_identity": "Каждая Identity должна принадлежать ровно одной учётной записи приложения.",
+            "duplicate_instance": "Имена экземпляров должны различаться во всём командном конфиге.",
             "unknown_target": "Указанная цель отсутствует в разделе targets.",
             "unassigned_target": "Для каждой цели назначьте principal с правами приложения.",
             "duplicate_source": "Имена source_id должны различаться.",
@@ -181,7 +190,7 @@ class CommandConfigError(ValueError):
             "config_read": "Проверьте путь к JSON и права чтения файла.",
             "config_json": "Проверьте UTF-8, синтаксис JSON и отсутствие повторяющихся ключей.",
             "config_size": "Размер JSON не должен превышать 1 MiB.",
-            "config_schema": "В schema_version требуется целое число 1.",
+            "config_schema": "В schema_version требуется целое число 1 или 2.",
             "config_missing": "Отсутствует обязательное поле. Добавьте его в указанный раздел JSON.",
             "config_unknown": "В разделе есть неизвестные поля. Сверьте названия с шаблоном JSON.",
             "config_object": "В этом поле нужен JSON-объект {...}, а не список, строка или null.",
@@ -193,6 +202,24 @@ class CommandConfigError(ValueError):
             "time_endpoint": "Укажите HTTPS-адрес источника без credentials, query и fragment.",
             "duplicate_time_source": "Этот источник времени уже указан в списке.",
         }.get(self.code, "Проверьте указанное поле настроек.")
+        if self.field.startswith(("app_clients", "remote_command_sources", "client.gateway_token")):
+            if self.code in {"credential_source", "credential_environment"}:
+                token_field = self.field.rsplit(".", 1)[-1].removesuffix("_env")
+                if self.code == "credential_source":
+                    self.hint = f"Укажите ровно один источник: {token_field} или {token_field}_env."
+                else:
+                    self.hint = f"В {token_field}_env нужно имя переменной, значение укажите в {token_field}."
+            else:
+                self.hint = {
+                    "duplicate_principal_name": "Имена app_clients должны различаться.",
+                    "duplicate_source": "Имена source_name должны различаться.",
+                    "unknown_target": "Укажите имя экземпляра из app_clients[].instances.",
+                    "scope_source": "Укажите либо scopes со списком прав, либо имя из command_sets в command_set.",
+                    "unknown_scope_set": "Указанный набор отсутствует в command_sets.",
+                    "source_acl": "Для Telegram укажите user_id и chat_id строками с числовыми ID. "
+                                  "Для ntfy укажите actor_id и conversation_id из настроек топика.",
+                }.get(self.code, self.hint)
+
         if self.code == "config_json":
             if type(json_reason) is str and json_reason in JSON_HINTS:
                 self.hint = JSON_HINTS[json_reason]
@@ -390,14 +417,15 @@ def load_command_client(
 
     field_name = "client"
     code = "config_value"
+    token_field = "token"
 
     try:
         location = Path(path).resolve()
         value = read_command_json(location)
+        token_field = "gateway_token" if _schema(value) == 2 else "token"
         _keys(value, {"schema_version", "identity", "endpoint", "state_file", "owner_id"},
-              {"token", "token_env", "ca_file", "allow_loopback_http", "display_mode"}, field_name)
-        _schema(value)
-        token = _credential(value, True)
+              {token_field, token_field + "_env", "ca_file", "allow_loopback_http", "display_mode"}, field_name)
+        token = _credential(value, True, token_field)
         field_name = "client.identity"
         identity = Identity(**value["identity"])
         session = token_hex(16)
@@ -429,7 +457,8 @@ def load_command_client(
     except CommandConfigError:
         raise
     except CredentialError as error:
-        raise CommandConfigError("client." + error.field, "credential_" + error.reason) from None
+        key = token_field + ("_env" if error.field == "token_env" else "")
+        raise CommandConfigError("client." + key, "credential_" + error.reason) from None
     except Exception:
         raise CommandConfigError(field_name, code) from None
 #------------------------------------------------------------------------------------------------------------------
@@ -532,121 +561,146 @@ def _gateway(
     try:
         path = path.resolve()
         value, document = _read_command_document(path)
-        _keys(value, {"schema_version", "state_dir", "targets", "principals", "sources"},
-              {"hub", "scope_sets", "trusted_time"})
-        field_name = "schema"
-        _schema(value)
-        scope_sets = _scope_sets(value.get("scope_sets", {}))
-        field_name = "targets"
-        # Адрес из сообщения не заменяет Identity. Проверяем полную таблицу целей
-        # прежде, чем выдавать кому-либо права на одно из этих приложений.
-        if type(value["targets"]) is not dict:
-            raise CommandConfigError(field_name, "config_object")
-        if not 1 <= len(value["targets"]) <= 64:
-            raise CommandConfigError(field_name)
-        aliases = {}
-        for target_index, (name, identity) in enumerate(value["targets"].items()):
-            field_name = f"targets[{target_index}]"
-            _keys(identity, {"service", "environment", "region", "host", "instance_id"}, set(), field_name)
-            aliases[name] = Identity(**identity)
-        field_name = "targets"
-        targets = SourceTargets(aliases=aliases)
+        current = _schema(value) == 2
+        clients_key, sources_key, sets_key = (
+            ("app_clients", "remote_command_sources", "command_sets") if current
+            else ("principals", "sources", "scope_sets")
+        )
+        instances_key, set_key = ("instances", "command_set") if current else ("targets", "scope_set")
+        source_key, access_key = ("source_name", "sender_access") if current else ("source_id", "access")
+        targets_key = "app_client_instances" if current else "targets"
+        token_field = "gateway_token" if current else "token"
+        token_env_field = token_field + "_env"
+        required = {"schema_version", "state_dir", clients_key, sources_key}
+        if not current:
+            required.add("targets")
+        _keys(value, required, {"hub", sets_key, "trusted_time"})
+        scope_sets = _scope_sets(value.get(sets_key, {}), sets_key)
+
+        aliases = {} if current else _instances(value["targets"], "targets")
         principals = []
         seen_tokens: set[str] = set()
         seen_environment: set[str] = set()
         seen_names: set[str] = set()
         seen_identities: set[Identity] = set()
-        field_name = "principals"
-        # У каждой клиентской Identity один владелец и отдельный секрет команд.
-        # Ссылки на окружение разрешаются только при настоящем запуске, не в check.
-        for index, raw in enumerate(_items(value["principals"], 64, field_name)):
-            field_name = f"principals[{index}]"
-            _keys(raw, {"name", "targets"}, {"token", "token_env", "scopes", "scope_set"}, field_name)
-            scopes = _scopes(raw, scope_sets, field_name)
-            token = _credential(raw, resolve_environment)
-            environment = raw.get("token_env")
+        field_name = clients_key
+
+        # Вложенные экземпляры сразу получают владельца. У клиента общий
+        # набор прав для его экземпляров и собственный токен подключения.
+        for index, raw in enumerate(_items(value[clients_key], 64, field_name)):
+            client_path = field_name = f"{clients_key}[{index}]"
+            _keys(raw, {"name", instances_key}, {token_field, token_env_field, "scopes", set_key}, field_name)
+            scopes = _scopes(raw, scope_sets, field_name, set_key)
+            token = _credential(raw, resolve_environment, token_field)
+            environment = raw.get(token_env_field)
             if token in seen_tokens or (environment is not None and environment in seen_environment):
-                suffix = ".token_env" if environment is not None else ".token"
-                raise CommandConfigError(field_name + suffix, "duplicate_principal_token")
+                key = token_env_field if environment is not None else token_field
+                raise CommandConfigError(field_name + "." + key, "duplicate_principal_token")
             seen_tokens.add(token)
             if environment is not None:
                 seen_environment.add(environment)
 
-            field_name = f"principals[{index}].targets"
-            names = _items(raw["targets"], 64, field_name)
-            if any(type(name) is not str or name not in targets.aliases for name in names):
-                raise CommandConfigError(field_name, "unknown_target")
-            identities = tuple(targets.aliases[name] for name in names)
+            field_name = f"{client_path}.{instances_key}"
+            if current:
+                owned = _instances(raw[instances_key], field_name)
+                if owned.keys() & aliases.keys():
+                    raise CommandConfigError(field_name, "duplicate_instance")
+                if len(aliases) + len(owned) > 64:
+                    raise CommandConfigError(field_name)
+                aliases.update(owned)
+                identities = tuple(owned.values())
+            else:
+                names = _items(raw[instances_key], 64, field_name)
+                if any(type(name) is not str or name not in aliases for name in names):
+                    raise CommandConfigError(field_name, "unknown_target")
+                identities = tuple(aliases[name] for name in names)
             if len(set(identities)) != len(identities) or seen_identities.intersection(identities):
                 raise CommandConfigError(field_name, "duplicate_identity")
             seen_identities.update(identities)
-            field_name = f"principals[{index}]"
-            principal = CommandPrincipal(name=raw["name"], token=token, identities=identities,
-                                         scopes=scopes)
+            field_name = client_path
+            principal = CommandPrincipal(name=raw["name"], token=token, identities=identities, scopes=scopes)
             if principal.name in seen_names:
                 raise CommandConfigError(field_name + ".name", "duplicate_principal_name")
             seen_names.add(principal.name)
             principals.append(principal)
 
+        field_name = clients_key if current else "targets"
+        targets = SourceTargets(aliases=aliases)
         if seen_identities != set(targets.aliases.values()):
-            raise CommandConfigError("targets", "unassigned_target")
+            raise CommandConfigError(field_name, "unassigned_target")
+
         sources = []
         providers = []
         seen_providers = set()
         seen_sources: set[str] = set()
-        field_name = "sources"
-        # Provider задаёт способ удостоверения автора. Ни текст сообщения, ни
-        # параметры клиентского HTTP-запроса не могут подменить эту политику.
-        for index, raw in enumerate(_items(value["sources"], 8, field_name)):
-            field_name = f"sources[{index}]"
-            _keys(raw, {"source_id", "provider", "settings", "access"}, {"display_mode"}, field_name)
-            if raw["source_id"] in seen_sources:
-                raise CommandConfigError(field_name + ".source_id", "duplicate_source")
-            seen_sources.add(raw["source_id"])
+        field_name = sources_key
+
+        # Автор определяется провайдером, а право отправить команду проверяется
+        # отдельно от права приложения подключаться и исполнить эту команду.
+        for index, raw in enumerate(_items(value[sources_key], 8, field_name)):
+            source_path = field_name = f"{sources_key}[{index}]"
+            _keys(raw, {source_key, "provider", "settings", access_key}, {"display_mode"}, field_name)
+            source_id = raw[source_key]
+            if type(source_id) is not str:
+                raise CommandConfigError(f"{source_path}.{source_key}")
+            if source_id in seen_sources:
+                raise CommandConfigError(f"{source_path}.{source_key}", "duplicate_source")
+            seen_sources.add(source_id)
             field_name += ".settings"
             settings = raw["settings"]
-            if raw["provider"] == "telegram":
-                _keys(settings, set(), {"token", "token_env", "endpoint", "allow_loopback_http"}, field_name)
-                config = TelegramCommandConfig(**settings)
-                # Даже разные source_id не должны порождать второго getUpdates для одного bot.
+            provider = raw["provider"]
+            if provider not in ("telegram", "ntfy"):
+                raise CommandConfigError(f"{source_path}.provider")
+
+            token_field = provider + "_token" if current else "token"
+            optional = {token_field, token_field + "_env", "endpoint", "allow_loopback_http"}
+            required = (
+                {"topic", "reply_topic", "actor_id", "private_topic_confirmed"} if provider == "ntfy" else set()
+            )
+            _keys(settings, required, optional, field_name)
+            if current and token_field in settings and token_field + "_env" in settings:
+                raise CredentialError("token", "source")
+            options = credential_options(settings, token_field)
+            if provider == "telegram":
+                config = TelegramCommandConfig(**options)
+                # Один Telegram-бот имеет одного читателя, даже если обслуживает несколько чатов.
                 marker = ("telegram", config.endpoint, config.token or config.token_env)
-            elif raw["provider"] == "ntfy":
-                _keys(settings, {"topic", "reply_topic", "actor_id", "private_topic_confirmed"},
-                      {"token", "token_env", "endpoint", "allow_loopback_http"}, field_name)
-                config = NtfyCommandConfig(**settings)
-                marker = ("ntfy", config.endpoint, config.topic)
             else:
-                raise ValueError("unsupported command provider")
+                config = NtfyCommandConfig(**options)
+                marker = ("ntfy", config.endpoint, config.topic)
             if marker in seen_providers:
                 raise CommandConfigError(field_name, "duplicate_provider")
             seen_providers.add(marker)
+
             access = []
-            # Короткий список адресов в JSON разворачивается в точные ACL-записи.
-            # Ограничиваем размер по мере разворачивания, до создания всего списка.
-            field_name = f"sources[{index}].access"
-            for rule_index, rule in enumerate(_items(raw["access"], 256, field_name)):
-                field_name = f"sources[{index}].access[{rule_index}]"
-                _keys(rule, {"actor_id", "conversation_id", "targets"}, {"scopes", "scope_set"}, field_name)
-                scopes = _scopes(rule, scope_sets, field_name)
-                for name in _items(rule["targets"], 64, field_name + ".targets"):
-                    if type(name) is not str or name not in targets.aliases:
-                        raise CommandConfigError(field_name + ".targets", "unknown_target")
-                    if len(access) >= 256:
-                        raise ValueError("source access capacity")
-                    access.append(CommandAccess(actor_id=rule["actor_id"], conversation_id=rule["conversation_id"],
-                        identity=targets.aliases[name],
-                        scopes=scopes))
+            actor_key, chat_key = ("user_id", "chat_id") if current and provider == "telegram" else (
+                "actor_id", "conversation_id")
+            access_path = field_name = f"{source_path}.{access_key}"
+            for rule_index, rule in enumerate(_items(raw[access_key], 256, field_name)):
+                field_name = f"{access_path}[{rule_index}]"
+                _keys(rule, {actor_key, chat_key, targets_key}, {"scopes", set_key}, field_name)
+                scopes = _scopes(rule, scope_sets, field_name, set_key)
+                actor, chat = rule[actor_key], rule[chat_key]
                 if isinstance(config, NtfyCommandConfig):
-                    if rule["actor_id"] != config.actor_id or rule["conversation_id"] != config.topic:
+                    if actor != config.actor_id or chat != config.topic:
                         raise CommandConfigError(field_name, "source_acl")
-                elif (type(rule["actor_id"]) is not str or not re.fullmatch(r"[1-9][0-9]{0,19}", rule["actor_id"])
-                      or type(rule["conversation_id"]) is not str
-                      or not re.fullmatch(r"-?[0-9]{1,20}", rule["conversation_id"])):
+                elif (type(actor) is not str or not re.fullmatch(r"[1-9][0-9]{0,19}", actor)
+                      or type(chat) is not str or not re.fullmatch(r"-?[0-9]{1,20}", chat)):
                     raise CommandConfigError(field_name, "source_acl")
-            field_name = f"sources[{index}].source_id"
-            sources.append(CommandSource(source_id=raw["source_id"], token=token_hex(32), access=tuple(access)))
-            field_name = f"sources[{index}].display_mode"
-            providers.append(ProviderBinding(source_id=raw["source_id"], settings=config,
+
+                # Проверяем общий предел в ходе разворачивания списка целей в точные ACL.
+                rule_targets = f"{field_name}.{targets_key}"
+                for name in _items(rule[targets_key], 64, rule_targets):
+                    if type(name) is not str or name not in targets.aliases:
+                        raise CommandConfigError(rule_targets, "unknown_target")
+                    if len(access) >= 256:
+                        raise CommandConfigError(rule_targets)
+                    access.append(CommandAccess(actor_id=actor, conversation_id=chat,
+                                                identity=targets.aliases[name], scopes=scopes))
+            field_name = f"{source_path}.{source_key}"
+            sources.append(CommandSource(source_id=source_id, token=token_hex(32), access=tuple(access)))
+            field_name = f"{source_path}.display_mode"
+            providers.append(ProviderBinding(source_id=source_id, settings=config,
                                             command_display_mode=raw.get("display_mode", "full")))
         field_name = "hub"
         # Только известные конечные пределы: неизвестное поле не должно молча
@@ -675,7 +729,8 @@ def _gateway(
         error.hint += json_location(document, error.field, entries=error.entry_indices)
         raise
     except CredentialError as error:
-        diagnostic = CommandConfigError(field_name + "." + error.field, "credential_" + error.reason)
+        key = token_field + ("_env" if error.field == "token_env" else "")
+        diagnostic = CommandConfigError(field_name + "." + key, "credential_" + error.reason)
         diagnostic.hint += json_location(document, diagnostic.field)
         raise diagnostic from None
     except Exception:
@@ -685,10 +740,51 @@ def _gateway(
 #------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------
+# СЛУЖЕБНАЯ ФУНКЦИЯ : Проверка адресов и полных Identity экземпляров
+#------------------------------------------------------------------------------------------------------------------
+def _instances(
+    value: object,
+    field_name: str,
+    ) -> dict[str, Identity]:
+
+    """
+    Parse a bounded mapping of explicit command addresses to full identities.
+
+    :param value: Untrusted instance mapping from the gateway JSON.
+    :type value: object
+
+    :param field_name: Known schema path to the mapping.
+    :type field_name: str
+
+    :return: Identity by unique command address.
+    :rtype: dict[str, Identity]
+    """
+
+    # value — точные адреса, без поиска по service или по живым сессиям.
+    # field_name — в диагностике используем индекс записи, без её имени.
+
+    if type(value) is not dict:
+        raise CommandConfigError(field_name, "config_object")
+    if not 1 <= len(value) <= 64:
+        raise CommandConfigError(field_name)
+
+    parsed = {}
+    for index, (name, identity) in enumerate(value.items()):
+        location = f"{field_name}[{index}]"
+        _keys(identity, {"service", "environment", "region", "host", "instance_id"}, set(), location)
+        try:
+            parsed[name] = Identity(**identity)
+        except (TypeError, ValueError):
+            raise CommandConfigError(location) from None
+    return parsed
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
 # СЛУЖЕБНАЯ ФУНКЦИЯ : Проверка именованных наборов без раскрытия их имён в ошибках
 #------------------------------------------------------------------------------------------------------------------
 def _scope_sets(
     value: object,
+    sets_key: str,
     ) -> dict[str, frozenset[str]]:
 
     """
@@ -697,19 +793,23 @@ def _scope_sets(
     :param value: Optional scope_sets JSON object, or an empty mapping when omitted.
     :type value: object
 
+    :param sets_key: Fixed top-level field for the selected JSON schema.
+    :type sets_key: str
+
     :return: Immutable validated scope sets indexed by configuration-local names.
     :rtype: dict[str, frozenset[str]]
     """
 
     # value — имена служат только ссылками внутри JSON. В ошибке вместо имени
-    # выводится его позиция: ошибочно вставленный секрет не попадёт в diagnostics.
+    # выводится его позиция, чтобы не раскрывать имя.
+    # sets_key — поле выбранной схемы для безопасного пути к набору.
 
     if type(value) is not dict or len(value) > 64:
-        raise CommandConfigError("scope_sets", "config_object")
+        raise CommandConfigError(sets_key, "config_object")
 
     result = {}
     for index, (name, scopes) in enumerate(value.items()):
-        field_name = f"scope_sets[{index}]"
+        field_name = f"{sets_key}[{index}]"
         if type(name) is not str or re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", name) is None:
             raise CommandConfigError(field_name)
         try:
@@ -729,6 +829,7 @@ def _scopes(
     value: dict[str, Any],
     scope_sets: dict[str, frozenset[str]],
     field_name: str,
+    set_key: str,
     ) -> frozenset[str]:
 
     """
@@ -743,22 +844,26 @@ def _scopes(
     :param field_name: Fixed indexed principal or access-rule path for diagnostics.
     :type field_name: str
 
+    :param set_key: Fixed field pointing to a named set in this schema.
+    :type set_key: str
+
     :return: The same immutable scope values accepted by existing runtime policies.
     :rtype: frozenset[str]
     """
 
     # value — наличие двух полей, даже с null, неоднозначно и запрещено.
     # scope_sets — только обычные списки, без ссылок на другие наборы и рекурсии.
-    # field_name — не содержит имён наборов, токенов или текста пользовательской команды.
+    # field_name — безопасный путь к записи, без имён групп и токенов.
+    # set_key — название поля ссылки в выбранной версии JSON.
 
-    if "scopes" in value and "scope_set" in value:
+    if "scopes" in value and set_key in value:
         raise CommandConfigError(field_name, "scope_source")
-    if "scope_set" in value:
-        name = value["scope_set"]
+    if set_key in value:
+        name = value[set_key]
         if type(name) is not str or re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", name) is None:
-            raise CommandConfigError(field_name + ".scope_set")
+            raise CommandConfigError(f"{field_name}.{set_key}")
         if name not in scope_sets:
-            raise CommandConfigError(field_name + ".scope_set", "unknown_scope_set")
+            raise CommandConfigError(f"{field_name}.{set_key}", "unknown_scope_set")
         return scope_sets[name]
 
     if "scopes" not in value:
@@ -777,6 +882,7 @@ def _scopes(
 def _credential(
     value: dict[str, Any],
     resolve_environment: bool,
+    token_field: str,
     ) -> str:
 
     """
@@ -788,14 +894,22 @@ def _credential(
     :param resolve_environment: Whether environment credentials may be resolved now.
     :type resolve_environment: bool
 
+    :param token_field: Explicit gateway credential field in the selected schema.
+    :type token_field: str
+
     :return: Resolved application command credential, or a validation-only surrogate.
     :rtype: str
     """
 
     # value — проверяемое значение настроек либо ответа провайдера.
     # resolve_environment — разрешать ли сейчас ссылки на переменные окружения.
+    # token_field — имя поля текущей схемы, значение токена в диагностику не передаётся.
 
-    token, token_env = value.get("token"), value.get("token_env")
+    env_field = token_field + "_env"
+    if token_field != "token" and (token_field in value) == (env_field in value):
+        raise CredentialError("token", "source")
+
+    token, token_env = value.get(token_field), value.get(env_field)
     validate_credentials(token, token_env, "gateway")
 
     if resolve_environment or token is not None:
@@ -841,19 +955,24 @@ def _path(
 #------------------------------------------------------------------------------------------------------------------
 def _schema(
     value: dict[str, Any],
-    ) -> None:
+    ) -> int:
 
     """
     Require the command-specific JSON schema without accepting a Boolean as its version.
 
     :param value: Untrusted configuration or provider value under validation.
     :type value: dict[str, Any]
+
+    :return: Explicit schema version used to select the allowed JSON keys.
+    :rtype: int
     """
 
     # value — проверяемое значение настроек либо ответа провайдера.
 
-    if type(value.get("schema_version")) is not int or value["schema_version"] != 1:
+    version = value.get("schema_version")
+    if type(version) is not int or version not in (1, 2):
         raise CommandConfigError("schema", "config_schema")
+    return version
 #------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------

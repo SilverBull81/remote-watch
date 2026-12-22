@@ -1,15 +1,17 @@
 ﻿# Настройки интерфейса и независимых оповещений владельца gateway server.
 #
-# Version 1.0.9
+# Version 1.1.0
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261127-003329
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> ApplicationConfig: Трей, ротация журналов и прямые каналы владельца
 #    Специальные методы:
 #    -> __post_init__(): Проверка типов и конечных пределов настроек
+#
+# -> AlertRecipientsError: Ошибка выбора получателей служебных оповещений.
 #
 # -> OperatorAlerts: Ограничение повторов и доставка служебных сообщений
 #    Конструктор:
@@ -23,6 +25,8 @@
 #
 # Функции:
 # -> application_config(): Разбор настроек без разрешения секретов или сетевых вызовов.
+#
+# -> _alert_recipients(): Независимые каналы по явным настройкам или списку имён.
 
 
 #******************************************************************************************************************
@@ -40,7 +44,11 @@ from remote_watch._validation import require_int, require_number
 from remote_watch.commands.source_health import validate_source_health, validate_source_labels
 from remote_watch.config import DeliveryMode, Destination, Route, RuntimeConfig, WatcherConfig
 from remote_watch.events import Identity
-from remote_watch.gateway.notification_json_config import _destination
+from remote_watch.gateway.notification_json_config import (
+    NotificationGatewayConfigError,
+    _destination,
+    load_operator_recipients,
+)
 from remote_watch.gateway_server.messages import REASONS, STATES
 from remote_watch.gateway_server.presentation import operator_notice
 from remote_watch.watcher import RemoteWatcher
@@ -141,6 +149,9 @@ class ApplicationConfig:
 def application_config(
     value: object,
     base_dir: Path | None = None,
+    *,
+    version: int = 1,
+    notification_config: Path | None = None,
     ) -> ApplicationConfig:
 
     """
@@ -152,12 +163,20 @@ def application_config(
     :param base_dir: Deployment directory for relative icon paths, or None for absolute paths only.
     :type base_dir: Path | None
 
+    :param version: Explicit deployment JSON schema version.
+    :type version: int
+
+    :param notification_config: Notification gateway JSON referenced by the deployment, if present.
+    :type notification_config: Path | None
+
     :return: Validated lazy settings without credential resolution or filesystem writes.
     :rtype: ApplicationConfig
     """
 
     # value — только фиксированные ключи; тела ошибок провайдера не выводятся.
-    # base_dir — путь считается от конфига, а не от текущей папки запуска.
+    # base_dir — каталог общего конфига для относительного пути значка.
+    # version — формат получателей из schema_version общего конфига.
+    # notification_config — единственный файл, из которого допустимо брать получателей по имени.
 
     if type(value) is not dict or set(value) - {"ui", "icon_path", "log_max_bytes", "log_backups", "alerts"}:
         raise ValueError("invalid application settings")
@@ -175,23 +194,83 @@ def application_config(
         settings["icon_path"] = path.resolve()
 
     alerts = value.get("alerts", {})
-    if type(alerts) is not dict or set(alerts) - {"destinations", "cooldown", "grace_period"}:
+    recipients_field = "remote_recipients" if version == 2 else "destinations"
+    if type(alerts) is not dict or set(alerts) - {recipients_field, "cooldown", "grace_period"}:
         raise ValueError("invalid alert settings")
 
-    destinations = alerts.get("destinations", [])
-    if type(destinations) is not list or len(destinations) > 8:
-        raise ValueError("invalid alert destinations")
+    try:
+        destinations = _alert_recipients(alerts.get(recipients_field, []), version, notification_config)
+    except NotificationGatewayConfigError:
+        raise
+    except (KeyError, TypeError, ValueError):
+        if version == 2:
+            raise AlertRecipientsError("invalid alert recipients") from None
+        raise
 
-    # Малые независимые очереди; отправка напрямую, без обращения к себе через шлюз и без чтения команд бота.
-    channels = tuple(replace(_destination(item), outstanding_capacity=16) for item in destinations)
     return ApplicationConfig(**settings, cooldown=alerts.get("cooldown", 60),
-                             grace_period=alerts.get("grace_period", 0), destinations=channels)
+                             grace_period=alerts.get("grace_period", 0), destinations=destinations)
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
+# СЛУЖЕБНАЯ ФУНКЦИЯ : Независимые каналы по явным настройкам или списку имён
+#------------------------------------------------------------------------------------------------------------------
+def _alert_recipients(
+    value: object,
+    version: int,
+    notification_config: Path | None,
+    ) -> tuple[Destination, ...]:
+
+    """
+    Build bounded direct channels for the deployment's operator notifications.
+
+    :param value: Explicit list of recipients or a schema 2 reference object.
+    :type value: object
+
+    :param version: Deployment JSON schema version.
+    :type version: int
+
+    :param notification_config: Notification gateway JSON path, if configured.
+    :type notification_config: Path | None
+
+    :return: Separate lazy destinations sharing no runtime queues with the notification listener.
+    :rtype: tuple[Destination, ...]
+    """
+
+    # value — полные настройки либо явный список имён, ограниченный восемью адресатами.
+    # version — ссылки разрешены с версии 2.
+    # notification_config — при прямой записи компонент уведомлений может отсутствовать.
+
+    if type(value) is list and len(value) <= 8:
+        destinations = tuple(_destination(item, version) for item in value)
+    elif version == 2 and type(value) is dict and notification_config is not None:
+        if set(value) - {"from_notification_gateway", "display_mode"}:
+            raise ValueError("invalid alert recipient reference")
+        names = value.get("from_notification_gateway")
+        mode = value.get("display_mode")
+        if (type(names) is not list or not 1 <= len(names) <= 8
+                or any(type(name) is not str or not name for name in names) or len(set(names)) != len(names)
+                or (mode is not None and mode not in ("full", "compact", "text"))):
+            raise ValueError("invalid alert recipient reference")
+        destinations = load_operator_recipients(notification_config, tuple(names), mode)
+    else:
+        raise ValueError("invalid alert recipients")
+
+    return tuple(replace(item, outstanding_capacity=16) for item in destinations)
 #------------------------------------------------------------------------------------------------------------------
 
 
 #******************************************************************************************************************
 # КЛАССЫ
 #******************************************************************************************************************
+
+#------------------------------------------------------------------------------------------------------------------
+# КЛАСС : Ошибка выбора получателей служебных оповещений
+#------------------------------------------------------------------------------------------------------------------
+class AlertRecipientsError(ValueError):
+    """
+    Mark the operator-recipient section without exposing configured names or credentials.
+    """
+#------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------
 # КЛАСС : Ограничение повторов и доставка служебных сообщений

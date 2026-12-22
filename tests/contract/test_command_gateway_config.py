@@ -1,10 +1,10 @@
 ﻿# Проверки JSON-настроек и управления двумя приложениями через один hub.
 #
-# Version 1.0.9
+# Version 1.1.0
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261127-003329
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> FakeTime: Подставное время без внешней сети
@@ -244,12 +244,14 @@ class FakeTime:
 #------------------------------------------------------------------------------------------------------------------
 # ТЕСТ : Команды двум экземплярам в одном чате через настоящий HTTP
 #------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("schema_version", [1, 2])
 @pytest.mark.parametrize("client_modes", [False, True])
 @pytest.mark.parametrize("named_scopes", [False, True])
 def test_gateway_two_applications(
     tmp_path: Path,
     client_modes: bool,
     named_scopes: bool,
+    schema_version: int,
     ) -> None:
 
     """
@@ -263,8 +265,12 @@ def test_gateway_two_applications(
 
     :param named_scopes: Whether both independent ACL boundaries use named scope definitions.
     :type named_scopes: bool
+
+    :param schema_version: Gateway JSON and command client JSON version.
+    :type schema_version: int
     """
 
+    # schema_version — проверяем одинаковую маршрутизацию из обеих схем.
     # client_modes — независимые настройки отображения на стороне клиентов.
     # named_scopes — одинаковые команды должны работать и после разворачивания ссылок.
 
@@ -289,6 +295,35 @@ def test_gateway_two_applications(
                 entry.pop("scopes")
                 entry["scope_set"] = "control"
 
+        identities = raw["targets"]
+        tokens = [client["token"] for client in raw["principals"]]
+        if schema_version == 2:
+            raw["schema_version"] = 2
+            raw["app_clients"] = []
+            raw["remote_command_sources"] = []
+            for client in raw.pop("principals"):
+                client["gateway_token"] = client.pop("token")
+                client["instances"] = {alias: identities[alias] for alias in client.pop("targets")}
+                if named_scopes:
+                    client["command_set"] = client.pop("scope_set")
+                raw["app_clients"].append(client)
+
+            for source in raw.pop("sources"):
+                source["source_name"] = source.pop("source_id")
+                source["settings"]["telegram_token"] = source["settings"].pop("token")
+                source["sender_access"] = source.pop("access")
+                for rule in source["sender_access"]:
+                    rule["app_client_instances"] = rule.pop("targets")
+                    rule["user_id"] = rule.pop("actor_id")
+                    rule["chat_id"] = rule.pop("conversation_id")
+                    if named_scopes:
+                        rule["command_set"] = rule.pop("scope_set")
+                raw["remote_command_sources"].append(source)
+
+            raw.pop("targets")
+            if named_scopes:
+                raw["command_sets"] = raw.pop("scope_sets")
+
         # Проверяем доставку, а не скорость диска CI: длинный poll будится новой командой.
         raw["hub"]["poll_timeout"] = 5.0
         config = load_command_gateway(write_config(tmp_path / "gateway.local.json", raw))
@@ -304,9 +339,10 @@ def test_gateway_two_applications(
                 application = SmokeApplication()
                 registry = CommandRegistry.from_callbacks({"status": application.status,
                     "resume_load": application.resume_load, "suspend_load": application.suspend_load})
-                client_config = {"schema_version": 1, "identity": raw["targets"][alias],
+                token_key = "gateway_token" if schema_version == 2 else "token"
+                client_config = {"schema_version": schema_version, "identity": identities[alias],
                     "endpoint": f"http://127.0.0.1:{gateway.server.port}", "allow_loopback_http": True,
-                    "state_file": alias + ".sqlite", "owner_id": alias, "token": raw["principals"][index]["token"]}
+                    "state_file": alias + ".sqlite", "owner_id": alias, token_key: tokens[index]}
                 if client_modes:
                     client_config["display_mode"] = "text" if index == 0 else "compact"
                 client = load_command_client(

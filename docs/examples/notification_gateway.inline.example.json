@@ -1,27 +1,27 @@
 {
-  "schema_version": 1,
-  "destinations": [
+  "schema_version": 2,
+  "remote_recipients": [
     {
-      "alias": "app1-telegram",
+      "name": "app1-telegram",
       "provider": "telegram",
       "settings": {
-        "token": "123456789:REPLACE_WITH_TELEGRAM_BOT_TOKEN",
+        "telegram_token": "123456789:REPLACE_WITH_TELEGRAM_BOT_TOKEN",
         "chat_id": 123456789
       }
     },
     {
-      "alias": "app1-ntfy",
+      "name": "app1-ntfy",
       "provider": "ntfy",
       "settings": {
-        "token": "REPLACE_WITH_NTFY_TOKEN",
+        "ntfy_token": "REPLACE_WITH_NTFY_TOKEN",
         "topic": "replace-with-your-topic"
       }
     }
   ],
-  "principals": [
+  "app_clients": [
     {
       "name": "app1",
-      "token": "REPLACE_WITH_UNIQUE_RANDOM_GATEWAY_TOKEN",
+      "gateway_token": "REPLACE_WITH_UNIQUE_RANDOM_GATEWAY_TOKEN",
       "identity": {
         "service": "app1",
         "environment": "production",
@@ -29,7 +29,7 @@
         "host": "app-host",
         "instance_id": "one"
       },
-      "aliases": [
+      "allowed_remote_recipients": [
         "app1-telegram",
         "app1-ntfy"
       ]

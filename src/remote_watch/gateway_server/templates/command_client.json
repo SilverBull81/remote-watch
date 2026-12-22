@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "display_mode": null,
   "identity": {
     "service": "app1",
@@ -12,5 +12,5 @@
   "state_file": "../data/command-client-one.sqlite",
   "owner_id": "command-client-one",
   "ca_file": "../secrets/root-ca.crt",
-  "token_env": "RW_COMMAND_APP1_TOKEN"
+  "gateway_token_env": "RW_COMMAND_APP1_TOKEN"
 }

@@ -1,10 +1,10 @@
 ﻿# Проверки готовности командного gateway и безопасной диагностики отказов.
 #
-# Version 1.0.3
+# Version 1.0.4
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-191241
+# Дата и время последнего изменения: 261127-104936
 #
 # Функции:
 # -> make_gateway(): Подготовка gateway с подставными временем и провайдером
@@ -616,7 +616,7 @@ def test_client_config_reasons(
            "token": "a" * 40, "owner_id": "one", "state_file": "client.sqlite",
            "endpoint": "https://example.invalid:8443"}
     if mode == "schema":
-        raw["schema_version"] = 2
+        raw["schema_version"] = 3
     elif mode.startswith("ca_"):
         raw["ca_file"] = "private-ca.pem"
         if mode == "ca_invalid":

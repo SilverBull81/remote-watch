@@ -1,23 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "state_dir": "../data/commands",
-  "targets": {
-    "one": {
-      "service": "app1",
-      "environment": "test",
-      "region": "region-1",
-      "host": "app-host",
-      "instance_id": "one"
-    },
-    "two": {
-      "service": "app1",
-      "environment": "test",
-      "region": "region-1",
-      "host": "app-host",
-      "instance_id": "two"
-    }
-  },
-  "scope_sets": {
+  "command_sets": {
     "control": [
       "command:status",
       "command:check_load",
@@ -25,27 +9,39 @@
       "command:resume_load"
     ]
   },
-  "principals": [
+  "app_clients": [
     {
       "name": "one",
-      "token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
-      "targets": [
-        "one"
-      ],
-      "scope_set": "control"
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
+      "instances": {
+        "one": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "one"
+        }
+      },
+      "command_set": "control"
     },
     {
       "name": "two",
-      "token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
-      "targets": [
-        "two"
-      ],
-      "scope_set": "control"
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
+      "instances": {
+        "two": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "two"
+        }
+      },
+      "command_set": "control"
     }
   ],
-  "sources": [
+  "remote_command_sources": [
     {
-      "source_id": "ntfy",
+      "source_name": "ntfy",
       "provider": "ntfy",
       "display_mode": "full",
       "settings": {
@@ -54,17 +50,17 @@
         "reply_topic": "REPLACE-private-replies",
         "actor_id": "owner",
         "private_topic_confirmed": true,
-        "token": "REPLACE_WITH_YOUR_PRIVATE_NTFY_TOKEN"
+        "ntfy_token": "REPLACE_WITH_YOUR_PRIVATE_NTFY_TOKEN"
       },
-      "access": [
+      "sender_access": [
         {
           "actor_id": "owner",
           "conversation_id": "REPLACE-private-commands",
-          "targets": [
+          "app_client_instances": [
             "one",
             "two"
           ],
-          "scope_set": "control"
+          "command_set": "control"
         }
       ]
     }

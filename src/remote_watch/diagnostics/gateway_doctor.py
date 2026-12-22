@@ -1,10 +1,10 @@
 ﻿# Проверка gateway на сервере и клиенте без доставки сообщений и регистрации сессий.
 #
-# Version 1.0.6
+# Version 1.0.7
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261127-003329
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> DoctorTarget: Закрытые параметры проверки одного канала
@@ -97,7 +97,8 @@ HINTS = {
     "ca_ok": "Проверка сертификата и имени включена; указан доверенный CA либо системное хранилище.",
     "ca_read": "Проверьте путь и доступ к CA; относительный путь считается от клиентского JSON.",
     "ca_invalid": "CA должен быть PEM-сертификатом доверенного корня, а не закрытым ключом.",
-    "credential_unavailable": "Проверьте token/token_env и окружение процесса doctor. Значения не печатаются.",
+    "credential_unavailable": ("Проверьте gateway_token/gateway_token_env и окружение процесса doctor. "
+                               "Значения не печатаются."),
     "credential_shared": "Для notifications и commands нужны разные сервисные токены.",
     "online_not_requested": "Для конечных сетевых проверок добавьте --online.",
     "dns_ok": "Имя разрешено; адреса намеренно не включаются в отчёт.",
@@ -210,7 +211,7 @@ def load_targets(
     value = read_command_json(path)
     if (set(value) - {"schema_version", "endpoint", "identity", "ca_file", "notifications", "commands"}
             or not {"schema_version", "endpoint", "identity"} <= set(value)
-            or type(value["schema_version"]) is not int or value["schema_version"] != 1):
+            or type(value["schema_version"]) is not int or value["schema_version"] not in (1, 2)):
         raise DeploymentConfigError("config_schema", "config")
 
     _origin(value["endpoint"])
@@ -221,22 +222,29 @@ def load_targets(
             raise CommandConfigError("client.ca_file", "ca_read")
         ca_file = (path.resolve().parent / ca_file).resolve()
 
+    current = value["schema_version"] == 2
+    token_field = "gateway_token" if current else "token"
+    env_field = token_field + "_env"
+    recipient_key = "remote_recipients" if current else "aliases"
     targets = []
-    for name, permission_key in (("notifications", "aliases"), ("commands", "scopes")):
+    for name, permission_key in (("notifications", recipient_key), ("commands", "scopes")):
         if name not in value:
             continue
         item = value[name]
-        if (type(item) is not dict or set(item) - {"token", "token_env", permission_key}
+        if (type(item) is not dict or set(item) - {token_field, env_field, permission_key}
                 or permission_key not in item):
             raise DeploymentConfigError("config_value", name)
-        validate_credentials(item.get("token"), item.get("token_env"), "gateway")
+        if current and (token_field in item) == (env_field in item):
+            raise DeploymentConfigError("config_value", name)
+
+        token, token_env = item.get(token_field), item.get(env_field)
+        validate_credentials(token, token_env, "gateway")
         try:
             identity, permissions = decode_probe(json.dumps({"schema_version": 1, "identity": value["identity"],
                 "permissions": item[permission_key]}).encode("utf-8"))
         except (ValueError, TypeError, RecursionError):
             raise DeploymentConfigError("config_value", name) from None
-        targets.append(DoctorTarget(name, endpoint, identity, permissions, ca_file,
-                                    item.get("token"), item.get("token_env")))
+        targets.append(DoctorTarget(name, endpoint, identity, permissions, ca_file, token, token_env))
 
     if not targets:
         raise DeploymentConfigError("config_value", "config")

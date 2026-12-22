@@ -1,10 +1,10 @@
 ﻿# Gateway server: первый запуск
 
-Version 1.1.2
+Version 1.1.3
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261125-102159
+Дата и время последнего изменения: 261127-104936
 Комплект создан remote-watch **@@VERSION@@**. Он не устанавливает зависимости,
 не запускает процессы, не регистрирует службы и не читает environment credentials.
 
@@ -25,28 +25,31 @@ config/command_gateway.local.json; для нового managed Caddy — config/
    application.alerts.grace_period=180 скрывает краткие сбои источников команд
    и времени только в сообщениях владельцу; health и журналы меняются сразу.
    application/alerts — вложенные объекты в этом JSON, не отдельные файлы.
-   Служебные получатели задаются в application.alerts.destinations; [] отключает их.
-   Плановая остановка посылает туда отдельное сообщение без cooldown/grace_period.
-3. Заполните config/notification_gateway.local.json: provider settings, principals/Identity/aliases.
-4. Заполните config/command_gateway.local.json: targets/Identity, отдельные principal tokens,
-   sources/actor/chat. Общие права задайте в scope_sets.control; scope_set выбирается
-   отдельно в principal и actor/chat access. Можно оставить явные списки scopes;
-   scopes и scope_set одновременно запрещены. actor_id — ID человека, conversation_id — ID чата.
-   trusted_time.sources задаёт доверенные источники UTC; defaults — UTCTime и TimeAPI.
-   Одного пригодного ответа достаточно; конфликт пригодных показаний блокирует команды.
+   Служебные получатели задаются в application.alerts.remote_recipients; [] отключает их.
+   Укажите полный список либо объект {"from_notification_gateway": ["app1-telegram"]}
+   с именами из notification gateway. У объекта можно задать display_mode: "text".
+3. Заполните config/notification_gateway.local.json: remote_recipients и app_clients.
+   В allowed_remote_recipients перечислите имена нужных получателей.
+4. Заполните config/command_gateway.local.json: в app_clients задайте instances
+   и токены приложений, в remote_command_sources — ботов или закрытые топики.
+   В sender_access Telegram укажите user_id, chat_id и app_client_instances.
+   Имена экземпляров используются в /rw <имя> status. Один бот может читать
+   команды для нескольких экземпляров. Выберите command_set из command_sets
+   или укажите список scopes отдельно у клиента и отправителя.
+   trusted_time.sources задаёт источники UTC; defaults — UTCTime и TimeAPI.
    Проверка без регистрации: python -m remote_watch.diagnostics.time_probe --config config/command_gateway.local.json.
-   Двум instances нужны отдельные Identity/principals/tokens. Updates читает один reader.
-5. token_env — имя переменной окружения. Вместо него допустим literal token в
-   закрытом локальном JSON; оба ключа одновременно запрещены. Notification и
-   command gateway tokens приложения — разные случайные секреты минимум 32 символа.
-6. В приложении используйте соответствующие config/examples/*client* примеры. command_client JSON
-   читается load_command_client; notification_client — памятка для Python-настройки,
-   не самостоятельный JSON loader. Client endpoint — внешний HTTPS, не 8765/8766.
+5. gateway_token, telegram_token и ntfy_token хранят сам секрет. Вариант с
+   суффиксом _env хранит имя переменной. Для уведомлений и команд нужны разные
+   случайные gateway-секреты минимум по 32 символа.
+6. В приложении используйте соответствующие config/examples/*client* примеры.
+   command_client читает load_command_client. notification_client — памятка:
+   remote_recipient передаётся в alias, gateway_token — в token при создании
+   NotificationGatewayClientConfig. Client endpoint — внешний HTTPS origin.
 7. Настройте Caddy и доверие root CA. Для существующей Caddy-службы оставьте external;
    config/examples/Caddyfile.example не заменяет рабочий Caddyfile автоматически. Для Caddy нужен
    отдельный logs/caddy и доступ его аккаунта на создание/ротацию файлов и storage.
-8. Удалите неиспользуемый компонент из общего JSON. Неиспользуемые destinations
-   удаляются также из разрешённых aliases. Публичный ntfy не допускается для команд.
+8. Удалите неиспользуемый компонент из общего JSON. Неиспользуемые получатели
+   удаляются также из списков allowed_remote_recipients и from_notification_gateway. Публичный ntfy не допускается для команд.
 
 ## Переезд старой установки
 

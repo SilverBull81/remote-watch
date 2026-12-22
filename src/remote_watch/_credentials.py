@@ -1,10 +1,10 @@
 ﻿# Проверка источника токена и чтение секретов без раскрытия значений в ошибках.
 #
-# Version 1.0.3
+# Version 1.0.4
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-164146
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> CredentialError: Фиксированное поле и безопасное объяснение ошибки
@@ -13,6 +13,8 @@
 #
 # Функции:
 # -> validate_credentials(): Проверка единственного источника токена без чтения окружения
+#
+# -> credential_options(): Перевод именованных полей JSON в параметры адаптера.
 #
 # -> resolve_token(): Получение проверенного токена при запуске
 #
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Literal
+from typing import Any, Literal
 
 #------------------------------------------------------------------------------------------------------------------
 
@@ -135,6 +137,34 @@ def validate_credentials(
                    "gateway": r"[A-Za-z0-9_-]{32,512}"}[kind]
         if not isinstance(token, str) or len(token) > 512 or re.fullmatch(pattern, token) is None:
             raise CredentialError("token", "value")
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
+# ФУНКЦИЯ : Перевод именованных полей JSON в параметры адаптера
+#------------------------------------------------------------------------------------------------------------------
+def credential_options(
+    settings: dict[str, Any],
+    token_field: str,
+    ) -> dict[str, Any]:
+
+    """
+    Translate validated JSON keys to the generic credential parameters of Python adapters.
+
+    :param settings: JSON fields already checked against their component schema.
+    :type settings: dict[str, Any]
+
+    :param token_field: Fixed token field for the provider or gateway client.
+    :type token_field: str
+
+    :return: Copy using the standard token and token_env keys.
+    :rtype: dict[str, Any]
+    """
+
+    # settings — копируем проверенные поля, исходный документ нужен для диагностики.
+    # token_field — имя из схемы, выбранное загрузчиком.
+
+    names = {token_field: "token", token_field + "_env": "token_env"}
+    return {names.get(key, key): value for key, value in settings.items()}
 #------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------

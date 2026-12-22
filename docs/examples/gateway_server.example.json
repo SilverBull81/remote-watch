@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "endpoint": "https://gateway.example.test:8443",
   "control_dir": "../control",
   "log_dir": "../logs/gateway_server",
@@ -24,7 +24,7 @@
     "alerts": {
       "cooldown": 60,
       "grace_period": 180,
-      "destinations": []
+      "remote_recipients": []
     }
   },
   "lifecycle": {

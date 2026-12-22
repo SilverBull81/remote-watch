@@ -1,10 +1,10 @@
 ﻿# Проверки общей конфигурации deployment без запуска сети и рабочих журналов.
 #
-# Version 1.0.7
+# Version 1.0.8
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261126-235708
+# Дата и время последнего изменения: 261127-104936
 #
 # Функции:
 # -> deployment(): Создание только подставных конфигов в отдельной папке
@@ -17,6 +17,8 @@
 # -> test_modes_are_read_only(): Три режима без сети, секретов окружения и новых файлов
 #
 # -> test_invalid_deployment(): Отказ при противоречиях и неверных типах
+#
+# -> test_operator_recipient_references(): Явные ссылки и прямая доставка оповещений.
 #
 # -> test_icon_path(): Путь иконки относится к конфигу и проверяется без GUI
 #
@@ -170,7 +172,7 @@ def test_modes_are_read_only(
 # ТЕСТ : Отказ при противоречиях и неверных типах
 #------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize(("section", "replacement"), [
-    ("schema_version", True), ("schema_version", 2), ("secret-unknown", "secret-value"),
+    ("schema_version", True), ("schema_version", 3), ("secret-unknown", "secret-value"),
     ("endpoint", "http://lv:8443"), ("endpoint", "https://token@lv:8443"),
     ("endpoint", "https://lv:8443/path"), ("endpoint", "https://lv:8443?token=secret-value"),
     ("endpoint", "https://lv:0"), ("endpoint", "https://lv:"), ("endpoint", "https://bad_host"),
@@ -224,6 +226,60 @@ def test_invalid_deployment(
     assert "secret-value" not in str(caught.value)
     assert "secret-unknown" not in str(caught.value)
     assert str(path) not in str(caught.value)
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
+# ТЕСТ : Явные ссылки и прямая доставка оповещений
+#------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("selection", [["app2-telegram"], ["missing"], ["app1-telegram", "app1-telegram"], "all"])
+def test_operator_recipient_references(
+    deployment: tuple[Path, dict[str, Any]],
+    selection: list[str] | str,
+    ) -> None:
+
+    """
+    Resolve only listed addresses while keeping direct operator presentation independent.
+
+    :param deployment: Synthetic manager and component files in an isolated directory.
+    :type deployment: tuple[Path, dict[str, Any]]
+
+    :param selection: Explicit recipient names or a rejected selector.
+    :type selection: list[str] | str
+    """
+
+    # deployment — конфиги с несекретными адресами, без открытия провайдеров.
+    # selection — допустимое имя, отсутствующее имя, повтор или строка вместо списка.
+
+    path, raw = deployment
+    raw["schema_version"] = 2
+    raw["application"] = {"alerts": {"remote_recipients": {
+        "from_notification_gateway": selection, "display_mode": "text"}}}
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    if selection != ["app2-telegram"]:
+        with pytest.raises(DeploymentConfigError) as caught:
+            load_deployment_config(path)
+        assert caught.value.field == "application.alerts.remote_recipients"
+        return
+
+    config = load_deployment_config(path)
+    recipient, = config.application.destinations
+    assert recipient.destination_id == "app2-telegram"
+    assert recipient.mode.value == "direct" and recipient.outstanding_capacity == 16
+    assert recipient.channel_factory.args[0].display_mode == "text"
+
+    # Та же ссылка без компонента должна быть отклонена, а полная запись работает.
+    del raw["notifications"]
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(DeploymentConfigError) as caught:
+        load_deployment_config(path)
+    assert caught.value.field == "application.alerts.remote_recipients"
+
+    raw["application"]["alerts"]["remote_recipients"] = [{
+        "name": "operator", "provider": "telegram",
+        "settings": {"telegram_token_env": "SYNTHETIC_OPERATOR_TOKEN", "chat_id": "1234"},
+    }]
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    assert load_deployment_config(path).application.destinations[0].destination_id == "operator"
 #------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------
@@ -501,8 +557,8 @@ def test_foreground_control_access(
     ("notifications", "missing", "config_read", "config", "права чтения"),
     ("commands", "json", "config_json", "config", "Строка 3"),
     ("notifications", "json", "config_json", "config", "синтаксис JSON"),
-    ("commands", "legacy", "config_unknown", "sources[0]", "неизвестные поля"),
-    ("commands", "unknown", "config_unknown", "sources[0]", "неизвестные поля"),
+    ("commands", "legacy", "config_unknown", "remote_command_sources[0]", "неизвестные поля"),
+    ("commands", "unknown", "config_unknown", "remote_command_sources[0]", "неизвестные поля"),
     ("commands", "time", "time_timeout", "trusted_time.sources[0].timeout", "от 0.1 до 3 секунд"),
     ("notifications", "unknown", "config_fields", "config", "допустимые поля"),
 ])
@@ -561,7 +617,7 @@ def test_component_diagnostics(
         document = json.dumps(content, indent=2)
         linked.write_text(document, encoding="utf-8")
     else:
-        target = content["sources"][0] if component == "commands" else content
+        target = content["remote_command_sources"][0] if component == "commands" else content
         target["command_display_mode" if failure == "legacy" else "secret-key"] = "secret-value"
         linked.write_text(json.dumps(content), encoding="utf-8")
 

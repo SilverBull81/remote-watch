@@ -1,10 +1,10 @@
 ﻿# Чтение локальной JSON-конфигурации gateway без исполнения Python-кода.
 #
-# Version 1.1.1
+# Version 1.1.2
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261126-235708
+# Дата и время последнего изменения: 261127-104936
 #
 # Классы:
 # -> NotificationGatewayConfigError: Ошибка с фиксированной категорией и разделом схемы
@@ -13,6 +13,10 @@
 #
 # Функции:
 # -> load_notification_gateway_config(): Чтение и проверка локального JSON-файла
+#
+# -> load_operator_recipients(): Загрузка явно выбранных получателей для прямой отправки.
+#
+# -> _read_gateway_document(): Чтение и проверка верхнего уровня JSON.
 #
 # -> _object(): Проверка допустимых и обязательных полей
 #
@@ -43,7 +47,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from remote_watch._credentials import CREDENTIAL_HINTS, CredentialError
+from remote_watch._credentials import CREDENTIAL_HINTS, CredentialError, credential_options
 from remote_watch.config import Destination, RetryPolicy
 from remote_watch.events import Identity
 from remote_watch.gateway.notification_config import NotificationGatewayPrincipal, NotificationGatewayServerConfig
@@ -101,16 +105,20 @@ class NotificationGatewayConfigError(ValueError):
 
         self.code = code if code in ("config_read", "config_size", "config_json", "config_fields",
                                       "config_schema", "config_value", "command_config_given") else "config_value"
-        fields = ("config", "schema_version", "destinations", "principals", "gateway")
+        fields = ("config", "schema_version", "destinations", "principals", "remote_recipients", "app_clients",
+                  "gateway")
 
-        # В подробном пути допустимы только известные поля и ограниченный индекс списка.
-        indexed = re.fullmatch(r"(destinations|principals)\[([0-9]{1,3})\](\.settings)?\.(token|token_env)", field)
-        safe_path = indexed is not None and (
-            indexed[1] == "destinations" and int(indexed[2]) < 64 and indexed[3] == ".settings"
-            or indexed[1] == "principals" and int(indexed[2]) < 256 and indexed[3] is None)
-        self.field = field if field in fields or safe_path else "config"
+        # В путь попадают только ключи схемы и позиции, без имён и значений из JSON.
+        pattern = (r"(?:(?:destinations|remote_recipients)\[[0-9]{1,2}\]\.settings\."
+                   r"(?:token|telegram_token|ntfy_token)(?:_env)?|"
+                   r"(?:principals|app_clients)\[[0-9]{1,3}\]\.(?:token|gateway_token)(?:_env)?)")
+        self.field = field if field in fields or re.fullmatch(pattern, field) else "config"
         self.reason = reason if isinstance(reason, str) and reason in CREDENTIAL_HINTS else None
         self.hint = CREDENTIAL_HINTS.get(self.reason)
+        if self.reason == "source":
+            token_field = self.field.rsplit(".", 1)[-1].removesuffix("_env")
+            if token_field in {"gateway_token", "telegram_token", "ntfy_token"}:
+                self.hint = f"Укажите ровно один источник: {token_field} или {token_field}_env."
         if self.code == "command_config_given":
             self.hint = ("Передан конфиг командного канала. Проверьте его через "
                          "python -m remote_watch.gateway.commands --config <файл> --check-config. "
@@ -132,7 +140,7 @@ def load_notification_gateway_config(
     ) -> NotificationGatewayServerConfig:
 
     """
-    Read schema version 1 without resolving secrets or opening network clients.
+    Read either JSON schema without resolving secrets or opening network clients.
 
     :param path: Local configuration file.
     :type path: str | Path
@@ -146,6 +154,120 @@ def load_notification_gateway_config(
     # Ограничиваем чтение до разбора JSON. Файл может содержать локальные адреса,
     # поэтому ошибки наружу возвращаются без его содержимого и значений полей.
 
+    root, version = _read_gateway_document(path)
+    recipients_field = "remote_recipients" if version == 2 else "destinations"
+    clients_field = "app_clients" if version == 2 else "principals"
+    field = recipients_field
+    try:
+        # Те же модели проверяют Identity, права и лимиты обеих схем.
+        destinations = []
+        for index, item in enumerate(_items(root[recipients_field], 64)):
+            try:
+                destinations.append(_destination(item, version))
+            except CredentialError as error:
+                token_field = error.field if version == 1 else item["provider"] + "_" + error.field
+                raise NotificationGatewayConfigError(
+                    "config_value", f"{field}[{index}].settings.{token_field}", error.reason,
+                ) from None
+
+        field = clients_field
+        principals = []
+        for index, item in enumerate(_items(root[clients_field], 256)):
+            try:
+                principals.append(_principal(item, version))
+            except CredentialError as error:
+                token_field = "gateway_" + error.field if version == 2 else error.field
+                raise NotificationGatewayConfigError(
+                    "config_value", f"{field}[{index}].{token_field}", error.reason,
+                ) from None
+        field = "gateway"
+        options = _object(root.get("gateway", {}), {
+            "capacity", "body_timeout", "attempt_timeout", "startup_timeout",
+            "shutdown_timeout", "future_tolerance", "clock_skew_tolerance", "destination_interval",
+        })
+        return NotificationGatewayServerConfig(
+            destinations=tuple(destinations),
+            principals=tuple(principals),
+            **options,
+        )
+    except NotificationGatewayConfigError:
+        raise
+    except (OSError, ValueError, TypeError, RecursionError):
+        raise NotificationGatewayConfigError("config_value", field) from None
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
+# ФУНКЦИЯ : Загрузка явно выбранных получателей для прямой отправки
+#------------------------------------------------------------------------------------------------------------------
+def load_operator_recipients(
+    path: Path,
+    names: tuple[str, ...],
+    display_mode: str | None,
+    ) -> tuple[Destination, ...]:
+
+    """
+    Reuse recipient definitions without connecting to a running notification gateway.
+
+    :param path: Configured notification gateway JSON file.
+    :type path: Path
+
+    :param names: Explicit, unique recipient names in operator delivery order.
+    :type names: tuple[str, ...]
+
+    :param display_mode: Optional replacement for the notification presentation.
+    :type display_mode: str | None
+
+    :return: Independent lazy direct destinations for operator alerts.
+    :rtype: tuple[Destination, ...]
+    """
+
+    # path — только файл, указанный в notifications.config общего конфига.
+    # names — адресаты оповещений, перечисленные оператором.
+    # display_mode — общий режим оформления только для служебных сообщений.
+
+    root, version = _read_gateway_document(path)
+    recipients_field, name_key = ("remote_recipients", "name") if version == 2 else ("destinations", "alias")
+    try:
+        definitions = {item[name_key]: item for item in _items(root[recipients_field], 64)}
+        if len(definitions) != len(root[recipients_field]):
+            raise ValueError("duplicate recipient")
+    except (KeyError, TypeError, ValueError):
+        raise NotificationGatewayConfigError("config_value", recipients_field) from None
+
+    if not set(names) <= definitions.keys():
+        raise ValueError("unknown operator recipient")
+
+    # Новый объект настроек не меняет оформление уведомлений приложений.
+    destinations = []
+    for name in names:
+        item = definitions[name]
+        if display_mode is not None:
+            settings = {**item["settings"], "display_mode": display_mode}
+            settings.pop("display_fields", None)
+            item = {**item, "settings": settings}
+        destinations.append(_destination(item, version))
+    return tuple(destinations)
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
+# СЛУЖЕБНАЯ ФУНКЦИЯ : Чтение и проверка верхнего уровня JSON
+#------------------------------------------------------------------------------------------------------------------
+def _read_gateway_document(
+    path: str | Path,
+    ) -> tuple[dict[str, Any], int]:
+
+    """
+    Read a bounded JSON file and verify version-specific top-level keys.
+
+    :param path: Local notification gateway configuration file.
+    :type path: str | Path
+
+    :return: Checked root object and its explicit schema version.
+    :rtype: tuple[dict[str, Any], int]
+    """
+
+    # path — локальный JSON с ограничением размера до чтения.
+
     code, field = "config_read", "config"
     try:
         with Path(path).open("rb") as stream:
@@ -157,47 +279,19 @@ def load_notification_gateway_config(
         root = json.loads(data.decode("utf-8-sig"), object_pairs_hook=_unique_object,
                           parse_constant=_invalid_constant)
         code = "config_fields"
-        # Распознаём известную чужую схему по набору полей. Имя файла и его
-        # значения не участвуют в подсказке, переключать модуль автоматически нельзя.
-        command_keys = {"schema_version", "state_dir", "targets", "principals", "sources"}
-        if type(root) is dict and command_keys <= root.keys() and "destinations" not in root:
-            raise NotificationGatewayConfigError("command_config_given", "config")
-        root = _object(root, {"schema_version", "destinations", "principals", "gateway"},
-                       {"schema_version", "destinations", "principals"})
-        code, field = "config_schema", "schema_version"
-        if type(root["schema_version"]) is not int or root["schema_version"] != 1:
-            raise ValueError("unsupported configuration schema")
+        legacy_command = {"schema_version", "state_dir", "targets", "principals", "sources"}
+        current_command = {"schema_version", "state_dir", "app_clients", "remote_command_sources"}
+        if type(root) is dict and (legacy_command <= root.keys() or current_command <= root.keys()):
+            raise NotificationGatewayConfigError("command_config_given", "config") from None
+        if type(root) is not dict or "schema_version" not in root:
+            raise NotificationGatewayConfigError(code, field) from None
+        version = root["schema_version"]
+        if type(version) is not int or version not in (1, 2):
+            raise NotificationGatewayConfigError("config_schema", "schema_version") from None
 
-        # Списки проверяются до создания адаптеров; собственные модели повторно
-        # проверяют значения, точную Identity, права и единственность имён.
-        # Имя этапа задаётся самим загрузчиком; неизвестный ключ из файла не печатается.
-        code, field = "config_value", "destinations"
-        destinations = []
-        for index, item in enumerate(_items(root["destinations"], 64)):
-            try:
-                destinations.append(_destination(item))
-            except CredentialError as error:
-                raise NotificationGatewayConfigError(
-                    code, f"destinations[{index}].settings.{error.field}", error.reason,
-                ) from None
-        field = "principals"
-        principals = []
-        for index, item in enumerate(_items(root["principals"], 256)):
-            try:
-                principals.append(_principal(item))
-            except CredentialError as error:
-                raise NotificationGatewayConfigError(
-                    code, f"principals[{index}].{error.field}", error.reason) from None
-        field = "gateway"
-        options = _object(root.get("gateway", {}), {
-            "capacity", "body_timeout", "attempt_timeout", "startup_timeout",
-            "shutdown_timeout", "future_tolerance", "clock_skew_tolerance", "destination_interval",
-        })
-        return NotificationGatewayServerConfig(
-            destinations=tuple(destinations),
-            principals=tuple(principals),
-            **options,
-        )
+        recipient_keys = {"remote_recipients", "app_clients"} if version == 2 else {"destinations", "principals"}
+        required = {"schema_version", *recipient_keys}
+        return _object(root, required | {"gateway"}, required), version
     except NotificationGatewayConfigError:
         raise
     except (OSError, ValueError, TypeError, RecursionError):
@@ -324,6 +418,7 @@ def _invalid_constant(
 #------------------------------------------------------------------------------------------------------------------
 def _principal(
     value: Any,
+    version: int,
     ) -> NotificationGatewayPrincipal:
 
     """
@@ -332,14 +427,22 @@ def _principal(
     :param value: Decoded JSON value.
     :type value: Any
 
+    :param version: Notification gateway JSON schema version.
+    :type version: int
+
     :return: Validated application credential and exact gateway permissions.
     :rtype: NotificationGatewayPrincipal
     """
 
-    # value - значение, прочитанное из JSON.
+    # value — учётные данные и разрешённые получатели одного клиента.
+    # version — определяет имена JSON-полей.
 
-    settings = _object(value, {"name", "token", "token_env", "identity", "aliases", "capacity", "min_interval"},
-                       {"name", "identity", "aliases"}).copy()
+    aliases_field, token_field = ("allowed_remote_recipients", "gateway_token") if version == 2 else (
+        "aliases", "token")
+    required = {"name", "identity", aliases_field}
+    allowed = required | {token_field, token_field + "_env", "capacity", "min_interval"}
+    settings = credential_options(_object(value, allowed, required), token_field)
+    settings["aliases"] = settings.pop(aliases_field)
     _credential_source(settings)
     identity_fields = {"service", "environment", "region", "host", "instance_id"}
     settings["identity"] = Identity(**_object(settings["identity"], identity_fields, identity_fields))
@@ -351,6 +454,7 @@ def _principal(
 #------------------------------------------------------------------------------------------------------------------
 def _destination(
     value: Any,
+    version: int = 1,
     ) -> Destination:
 
     """
@@ -359,13 +463,19 @@ def _destination(
     :param value: Decoded JSON value.
     :type value: Any
 
+    :param version: Notification gateway or server JSON schema version.
+    :type version: int
+
     :return: Destination configured with a lazy factory for an allowed provider.
     :rtype: Destination
     """
 
-    # value - значение, прочитанное из JSON.
+    # value — полный объект получателя.
+    # version — определяет ключ имени и поля токена.
 
-    settings = _object(value, {"alias", "provider", "settings", "timeouts"}, {"alias", "provider", "settings"})
+    name_key = "name" if version == 2 else "alias"
+    required = {name_key, "provider", "settings"}
+    settings = _object(value, required | {"timeouts"}, required)
     timeouts = _object(settings.get("timeouts", {}), {"connect_timeout", "attempt_timeout", "ttl"})
     retry = RetryPolicy(max_attempts=1, **timeouts)
 
@@ -375,25 +485,29 @@ def _destination(
     if settings["provider"] == "telegram":
         from remote_watch.adapters.telegram_notifications import TelegramConfig
 
+        token_field = "telegram_token" if version == 2 else "token"
         options = _object(settings["settings"], {
-            "token", "token_env", "chat_id", "endpoint", "message_thread_id", "disable_notification", "allow_http",
-            "display_mode", "display_fields",
+            token_field, token_field + "_env", "chat_id", "endpoint", "message_thread_id",
+            "disable_notification", "allow_http", "display_mode", "display_fields",
         }, {"chat_id"})
+        options = credential_options(options, token_field)
         _credential_source(options)
         provider = TelegramConfig(**options)
     elif settings["provider"] == "ntfy":
         from remote_watch.adapters.ntfy_notifications import NtfyConfig
 
+        token_field = "ntfy_token" if version == 2 else "token"
         options = _object(settings["settings"], {
-            "topic", "token", "token_env", "endpoint", "title", "priority", "tags", "allow_http",
+            "topic", token_field, token_field + "_env", "endpoint", "title", "priority", "tags", "allow_http",
             "display_mode", "display_fields",
         }, {"topic"})
+        options = credential_options(options, token_field)
         _credential_source(options)
         provider = NtfyConfig(**options)
     else:
         raise ValueError("unsupported gateway provider")
 
-    return provider.destination(settings["alias"], retry=retry)
+    return provider.destination(settings[name_key], retry=retry)
 #------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------

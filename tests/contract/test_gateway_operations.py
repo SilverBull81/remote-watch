@@ -1,10 +1,10 @@
 ﻿# Эксплуатация gateway: штатная остановка, безопасная диагностика и общий получатель.
 #
-# Version 1.0.8
+# Version 1.0.9
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261126-235708
+# Дата и время последнего изменения: 261127-105613
 #
 # Классы:
 # -> Provider: Канал с управляемым завершением попытки
@@ -322,7 +322,9 @@ def test_cli_summary(
     (b'{"private_key": "private_value"}', "config_fields", "config"),
     (b'{"schema_version":1,"state_dir":"private","principals":[],"targets":{},"sources":[]}',
      "command_config_given", "config"),
-    (b'{"schema_version":2,"destinations":[],"principals":[]}', "config_schema", "schema_version"),
+    (b'{"schema_version":3,"destinations":[],"principals":[]}', "config_schema", "schema_version"),
+    (b'{"schema_version":2,"destinations":[],"principals":[]}', "config_fields", "config"),
+    (b'{"schema_version":2,"remote_recipients":[],"app_clients":[]}', "config_value", "remote_recipients"),
     (b'{"schema_version":1,"destinations":[],"principals":[]}', "config_value", "destinations"),
 ])
 def test_config_categories(

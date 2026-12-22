@@ -1,18 +1,18 @@
 ﻿# Настройки и идентификаторы
 
-Version 1.1.9
+Version 1.2.0
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261126-235708
+Дата и время последнего изменения: 261127-104936
 ## Какие файлы нужны
 
 | Файл | Кто читает | Для чего |
 | --- | --- | --- |
 | Настройки приложения в Python | Приложение | WatcherConfig, provider factories, logging |
 | `command_client.local.json` | `load_command_client` | HTTPS/Identity/token/SQLite командного клиента |
-| `notification_gateway.local.json` | Notification gateway | Получатели и сервисные principals |
-| `command_gateway.local.json` | Command gateway | Targets, principals/scopes, sources/actor/chat |
+| `notification_gateway.local.json` | Notification gateway | Получатели и права приложений |
+| `command_gateway.local.json` | Command gateway | Клиенты, экземпляры, источники и права отправителей |
 | `gateway_server.local.json` | Manager/deploy/service | Пути компонентов, управление процессами, UI, оповещения владельцу |
 | `gateway_doctor.client.local.json` | Client doctor | Проверка внешнего маршрута и собственных прав приложения |
 
@@ -21,104 +21,88 @@ Version 1.1.9
 deploy — памятка для создания `NotificationGatewayClientConfig` в приложении,
 а не отдельная команда загрузки. Command client JSON имеет настоящий загрузчик.
 
-## Почему у командного gateway три раздела
+## Версия схемы и токены
 
-`targets`, `principals` и `sources` относятся к `command_gateway.local.json`.
-Внешний `gateway_server.local.json` задаёт пути компонентов и параметры приложения-сервера.
+Все новые JSON-файлы Gateway, командного клиента и client doctor используют
+`"schema_version": 2`. Версия задаётся в каждом файле отдельно. Remote Watch 1.5
+также читает схему 1, поэтому сервер, компоненты и клиентов можно обновлять
+по отдельности. Смешивать поля двух схем в одном файле нельзя.
 
-| Раздел | Что задаёт | Пример ограничения |
+| Поля схемы 2 | Где указать | Кто выдаёт |
 | --- | --- | --- |
-| targets | Короткий alias и точную Identity приложения | one и two — разные экземпляры, выбор по единственному живому не допускается |
-| principals | Сервисный токен приложения, разрешённые Identity и верхнюю границу его команд | Приложение не может зарегистрироваться от имени чужого target или объявить лишние полномочия |
-| sources | Telegram-бота либо ntfy reader и права отправителей actor/chat/target/scopes | Одному пользователю разрешён status, другому — также resume/suspend |
+| `gateway_token` / `gateway_token_env` | `app_clients[]` и соответствующие настройки клиента | Оператор генерирует случайный секрет |
+| `telegram_token` / `telegram_token_env` | `settings` получателя уведомлений или Telegram-источника команд | BotFather |
+| `ntfy_token` / `ntfy_token_env` | `settings` получателя уведомлений или ntfy-источника команд | Сервер ntfy |
 
-Две проверки прав намеренные: principal ограничивает полномочия приложения,
-а `sources.access` — человека в конкретном чате. Регистрация команды проверяет
-её `required_scope` по principal; при обращении из мессенджера он проверяется
-по ACL отправителя и точному target. Разрешение одной стороны не заменяет другую.
-Это позволяет использовать разные права в двух чатах одного приложения или
-один чат для нескольких приложений без неявного расширения доступа.
-Повторять одинаковые списки необязательно: начиная с 1.1.0 можно определить
-именованный набор в `scope_sets` и явно выбрать его в каждом правиле.
-
-## Identity, alias, token и source
-
-Полная Identity — пять полей `service/environment/region/host/instance_id`.
-Они должны совпадать в приложении, notification principal и командном target.
-Две одновременно работающие копии приложения различаются instance_id.
-
-Alias notification gateway обозначает серверное назначение. Alias команды обозначает
-разрешённый target. Это не provider token, не chat ID и не имя локального destination.
-`destination_id` выбирается Route внутри одного watcher. `source_id` — стабильное
-локальное имя reader/журнала источника; его нельзя менять для обхода старых событий.
-
-Есть три разных вида секретов: provider token (бот/ntfy), notification gateway token
-и command gateway token. Для приложения создайте отдельные случайные gateway-секреты
-длиной 32–512 символов из набора `[A-Za-z0-9_-]`, без пробелов; используйте разные
-значения для разных командных principals. Это не токены Telegram-ботов.
-При ошибке поля token сначала сверяйте секрет с соответствующим клиентом: замена
-только на одной стороне приведёт к отказу авторизации.
-Provider token приложениям за gateway не нужен. `token_env` содержит **имя** переменной,
-а `token` — сам секрет. Они взаимоисключающие; repr/диагностика не должны их раскрывать.
-Служба Windows не наследует произвольные переменные интерактивного PowerShell.
+Поле без суффикса хранит сам секрет, `_env` — имя переменной окружения. Укажите
+один вариант. Gateway-секреты содержат 32–512 символов из `[A-Za-z0-9_-]`.
+Для уведомлений и команд создайте отдельные секреты. Для разных `app_clients`
+одного канала используйте разные значения. У клиентов Gateway хранятся только
+их собственные gateway-секреты. Служба Windows читает окружение своего аккаунта.
 
 ## Notification gateway JSON
 
-`schema_version=1`. `destinations[]`: alias/provider/settings; settings относятся
-к Telegram или ntfy. `principals[]`: name, token либо token_env, точная identity,
-aliases разрешённых назначений. Чужой alias или другая Identity запрещены.
-Таймауты провайдера ограничиваются сервером и остатком бюджета клиента.
+- `remote_recipients[]` задаёт `name`, `provider` и `settings`. Имя обозначает
+  настройку отправки в конкретный Telegram-чат или ntfy-топик.
+- `app_clients[]` задаёт имя клиента, `gateway_token` или `gateway_token_env`, точную
+  `identity` и список `allowed_remote_recipients`. В нём перечисляются значения
+  `remote_recipients[].name`, в которые клиенту разрешена отправка.
 
-Пример literal token: [notification_gateway.inline.example.json](examples/notification_gateway.inline.example.json).
-Значения в примере синтетические; не используйте общедоступный placeholder как пароль.
+В Python имя получателя передаётся в `NotificationGatewayClientConfig(alias=...)`,
+а gateway-секрет — в `token` или `token_env`. Локальный `destination_id` в
+`WatcherConfig` используется для правил логирования внутри приложения.
+[Пример с токенами в JSON](examples/notification_gateway.inline.example.json).
 
 ## Command gateway JSON
 
-`state_dir` — постоянная отдельная папка SQLite. `targets` связывает alias с Identity.
-`principals[]` задаёт name, отдельный token/token_env, targets и scopes либо scope_set приложения.
-`sources[]` задаёт source_id/provider/settings/access; access содержит actor_id,
-conversation_id, targets и scopes либо scope_set оператора. Права двух сторон пересекаются.
-`sources[].display_mode` — full/compact/text. `hub` необязателен: его defaults
-подходят для первого запуска. Не добавляйте туда произвольные поля приложения.
+| Поле | Что задаёт |
+| --- | --- |
+| `state_dir` | Постоянная отдельная папка SQLite |
+| `app_clients[]` | Имя учётной записи, gateway-секрет, `instances` и верхняя граница разрешённых действий |
+| `app_clients[].instances` | Словарь «адрес в /rw → полная Identity» |
+| `remote_command_sources[]` | Один Telegram-бот или ntfy-топик на запись. Поля `source_name`, `provider`, `settings`, `sender_access` и необязательный `display_mode` |
+| `remote_command_sources[].sender_access[]` | Отправитель, чат или топик, `app_client_instances` и разрешённые действия |
+
+Полная Identity состоит из `service`, `environment`, `region`, `host` и
+`instance_id`. Она должна совпасть с Identity клиента. Имена в `instances` уникальны
+во всём файле. Например, `/rw loadbot-one status` обращается к ключу `loadbot-one`.
+У одной учётной записи может быть несколько экземпляров с общим токеном и набором
+прав. Для независимых токенов заведите две записи `app_clients`.
+
+В Telegram `sender_access` задаёт `user_id` и `chat_id` строками с числовыми ID.
+В ntfy используются `actor_id` и `conversation_id`: первое совпадает с заданной
+меткой читателя, второе — с закрытым командным топиком в `settings.topic`.
+В обоих случаях `app_client_instances` перечисляет ключи `instances`.
+Сохраняйте значение `source_name` при переименовании полей: по нему Gateway
+привязывает курсор провайдера и файл журнала.
+
+Действие должно быть разрешено и в `app_clients`, и в `sender_access`. Примеры:
+[Telegram](examples/command_gateway.telegram.example.json) и
+[закрытый ntfy](examples/command_gateway.ntfy.example.json).
 
 ### Именованные наборы прав
 
-`scope_sets` — необязательный раздел **командного gateway**, доступный с 1.1.0.
-Это словарь обычных списков scopes, например:
+`command_sets` — необязательный словарь списков прав, например:
 
 ```json
 {
-  "scope_sets": {
+  "command_sets": {
     "control": ["command:status", "command:suspend_load", "command:resume_load"],
     "observe": ["command:status"]
   }
 }
 ```
 
-В `principals[]` и `sources[].access[]` укажите **ровно одно** поле:
+В каждой записи `app_clients` и `sender_access` укажите **ровно одно** поле:
+`"command_set": "control"` со ссылкой на набор или `"scopes": ["command:status"]`
+со списком прав. Если клиенту разрешён `control`, а отправителю — `observe`,
+отправитель сможет вызвать только `status`. В списках допустимы и собственные
+права приложения, которые используются в `CommandSpec.required_scope`.
 
-- `"scope_set": "control"` — ссылка на определение из того же файла;
-- `"scopes": ["command:status"]` — прежний явный список, по-прежнему поддерживается.
-
-Оба варианта можно смешивать в разных правилах одного конфига. Например, principal
-приложения выбирает `control`, а пользователь в чате — `observe`: ему будет доступен
-только status. Само наличие `control` в словаре никому не даёт этих прав.
-
-Имена наборов имеют вид `[a-z][a-z0-9_-]{0,63}`. Допускается до 64 наборов;
-в списке до 128 элементов и до 64 различных непустых scopes, каждый не длиннее
-128 байт UTF-8. Повторы scopes сворачиваются в множество. Пустой словарь допустим,
-пустой набор — нет. Проверяются все определения, включая пока не используемые.
-
-Неизвестная ссылка, неверный тип, одновременные `scopes`/`scope_set` даже с null
-или отсутствие обоих полей приводят к отказу проверки. Нет наследования, вложенных
-ссылок, объединения наборов, шаблонов `*` или автоматического выбора прав по principal.
-Набор разворачивается при загрузке; его имя не попадает в командный wire или SQLite.
-Имена наборов и неизвестные значения не печатаются в ошибках: определения обозначаются
-позициями `scope_sets[0]`, ссылки — полями вроде `principals[0].scope_set`.
-
-`schema_version` остаётся 1. Старый конфиг с `scopes` менять не обязательно; новый
-с `scope_sets` требует gateway 1.1.0+. В клиентском JSON, `CommandSpec.required_scope`,
-doctor client JSON и notification gateway формат не меняется: ссылки там не поддерживаются.
+До 64 наборов с именами вида `[a-z][a-z0-9_-]{0,63}`. В каждом списке до 128
+элементов и до 64 различных непустых прав, каждое длиной до 128 байт UTF-8.
+Проверяются и неиспользуемые определения. Ссылка разворачивается в обычный
+набор при чтении JSON. Имена наборов в протокол и SQLite не передаются.
 
 ### Источники времени командного gateway
 
@@ -164,25 +148,17 @@ http_status, invalid_response, uncertainty. Числовые HTTP/verify код�
 при несовместимых пригодных показаниях; ручного обхода этой проверки нет.
 Отказ резервного источника при пригодном основном сам по себе не означает degraded.
 
-### Переход существующего конфига
+## Командный клиент и client doctor
 
-1. Обновите пакет gateway до 1.1.0+; сохраните копию рабочего командного JSON.
-2. Перенесите повторяющийся список в `scope_sets.control` на верхнем уровне файла.
-3. В выбранных principals и access замените список `scopes` на `scope_set: "control"`.
-   Для ограниченного пользователя можно определить отдельный `observe`; не расширяйте его права.
-4. Выполните `--check-config` для командного gateway либо всего gateway server.
-5. Планово перезапустите gateway. Настройки приложений-клиентов менять не нужно.
+`command_client.local.json` задаёт `schema_version`, `identity`, `endpoint`,
+`state_file`, `owner_id`, `gateway_token` или `gateway_token_env`. Дополнительно
+можно задать `ca_file` и `display_mode`. `endpoint` — внешний HTTPS origin,
+например `https://gateway.example.test:8443`. `display_mode=null` сохраняет
+настройку источника. При обновлении сохраните `owner_id` и путь `state_file`.
 
-Сохраните targets/Identity, credentials, source_id и state_dir. Журналы и курсоры
-не удаляются и не сбрасываются. Повторный deploy сохраняет существующие конфиги;
-новый шаблон не переписывает рабочие правила автоматически.
-
-`command_client.local.json`: schema_version, identity, endpoint, state_file,
-owner_id; дополнительно token/token_env, ca_file, display_mode.
-endpoint — **внешний HTTPS origin**, например `https://gateway.example.test:8443`,
-без `/v1/commands`, query и credentials. Внутренний 8766 обычно не предоставляет HTTPS.
-`display_mode=null` наследует source default. `owner_id` и state_file сохраняются
-при обычном обновлении; не генерируйте новый owner для каждого запуска.
+Client doctor читает [отдельный JSON](examples/gateway_doctor.client.example.json).
+В `notifications` укажите gateway-секрет и список имён `remote_recipients` для
+проверки. В `commands` укажите командный gateway-секрет и проверяемые `scopes`.
 
 ## Gateway server JSON
 
@@ -192,7 +168,7 @@ endpoint — **внешний HTTPS origin**, например `https://gateway.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "endpoint": "https://gateway.example.test:8443",
   "control_dir": "../control",
   "log_dir": "../logs/gateway_server",
@@ -218,12 +194,11 @@ initial_delay=2, max_delay=30. Все времена — секунды. Пов�
 конфигурации/прав/владения не исправляются бесконечными перезапусками.
 
 `application`: ui=headless/tray, icon_path (относительно общего JSON),
-log_max_bytes=1048576, log_backups=5; alerts содержит cooldown, grace_period и destinations.
-Это вложенные разделы **общего gateway_server.local.json**, не отдельные файлы:
-получатели — `application` → `alerts` → `destinations`, выдержка —
-`application` → `alerts` → `grace_period`. Получатели не зашиты в код;
-пустой список destinations отключает служебные сообщения. Полный пример вложенности:
-[Оповещения владельцу](GATEWAY.md#оповещения-владельцу).
+log_max_bytes=1048576, log_backups=5. В `application.alerts` задаются
+`cooldown`, `grace_period` и `remote_recipients`. Для служебных оповещений
+можно заполнить список получателей на месте или явно перечислить имена из
+`notifications.config` в `from_notification_gateway`. Пустой список отключает
+служебные сообщения. Оба примера приведены в [Gateway](GATEWAY.md#оповещения-владельцу).
 `grace_period` — выдержка перед оповещением о временном отказе источника команд
 или доверенного времени: 0–3600 секунд, по умолчанию 0 (прежнее поведение).
 Для подавления коротких эпизодов рекомендуется 180 секунд. В новых deploy-шаблонах
@@ -237,6 +212,33 @@ log_max_bytes=1048576, log_backups=5; alerts содержит cooldown, grace_pe
 и число архивов **внутри каждого дня**, не количество хранимых дней. Старые плоские
 `gateway_server.jsonl` и его архивы сохраняются; новые записи идут в календарные файлы.
 Служебные сообщения владельцу: [GATEWAY.md](GATEWAY.md).
+
+## Переход со схемы 1 на 2
+
+Сделайте резервную копию конфигов. Обновите пакет перед переключением схемы.
+Прежние файлы со схемой 1 продолжают работать до планового обновления.
+
+1. В notification gateway перенесите `destinations` в `remote_recipients`,
+   замените `alias` на `name`, а `principals` и `aliases` — на `app_clients`
+   и `allowed_remote_recipients`. Сохраните значения имён и токенов.
+2. В command gateway перенесите значения `targets` в `instances` соответствующих
+   записей `app_clients`. Перенесите `sources` в `remote_command_sources`,
+   `source_id` в `source_name` и `access` в `sender_access`. В каждом правиле
+   переименуйте `targets` в `app_client_instances`. Для Telegram замените
+   `actor_id` и `conversation_id` на `user_id` и `chat_id`. Если использовались
+   именованные права, перенесите `scope_sets` и `scope_set` в `command_sets`
+   и `command_set`.
+3. В общем JSON перенесите `application.alerts.destinations` в
+   `application.alerts.remote_recipients`. Для полной записи замените `alias`
+   на `name`, для ссылки выберите явные имена из notification gateway.
+4. Переименуйте поля токенов по таблице выше. В обновляемых файлах укажите
+   `"schema_version": 2`. В client doctor поле `notifications.aliases`
+   переименуйте в `notifications.remote_recipients`. Python-настройки адаптеров
+   используют прежние аргументы.
+5. Проверьте JSON через `--check-config` и выполните плановый перезапуск
+   затронутых процессов. Сохраните Identity, адреса экземпляров, значения имён
+   источников, `owner_id`, абсолютные пути SQLite и CA. Deploy сохраняет
+   существующие рабочие файлы.
 
 ## Проверка
 

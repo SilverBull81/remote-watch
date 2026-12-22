@@ -1,23 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "state_dir": "../data/commands",
-  "targets": {
-    "one": {
-      "service": "app1",
-      "environment": "test",
-      "region": "region-1",
-      "host": "app-host",
-      "instance_id": "one"
-    },
-    "two": {
-      "service": "app1",
-      "environment": "test",
-      "region": "region-1",
-      "host": "app-host",
-      "instance_id": "two"
-    }
-  },
-  "scope_sets": {
+  "command_sets": {
     "control": [
       "command:status",
       "command:check_load",
@@ -25,41 +9,53 @@
       "command:resume_load"
     ]
   },
-  "principals": [
+  "app_clients": [
     {
       "name": "one",
-      "token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
-      "targets": [
-        "one"
-      ],
-      "scope_set": "control"
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
+      "instances": {
+        "one": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "one"
+        }
+      },
+      "command_set": "control"
     },
     {
       "name": "two",
-      "token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
-      "targets": [
-        "two"
-      ],
-      "scope_set": "control"
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
+      "instances": {
+        "two": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "two"
+        }
+      },
+      "command_set": "control"
     }
   ],
-  "sources": [
+  "remote_command_sources": [
     {
-      "source_id": "telegram",
+      "source_name": "telegram",
       "provider": "telegram",
       "display_mode": "full",
       "settings": {
-        "token": "12345:REPLACE_WITH_YOUR_TELEGRAM_BOT_TOKEN"
+        "telegram_token": "12345:REPLACE_WITH_YOUR_TELEGRAM_BOT_TOKEN"
       },
-      "access": [
+      "sender_access": [
         {
-          "actor_id": "123456789",
-          "conversation_id": "123456789",
-          "targets": [
+          "user_id": "123456789",
+          "chat_id": "123456789",
+          "app_client_instances": [
             "one",
             "two"
           ],
-          "scope_set": "control"
+          "command_set": "control"
         }
       ]
     }

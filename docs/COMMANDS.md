@@ -1,10 +1,10 @@
 ﻿# Команды приложения из мессенджера
 
-Version 1.1.0
+Version 1.1.1
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261127-003329
+Дата и время последнего изменения: 261127-105814
 ## Как устроен канал
 
 Командный gateway читает Telegram updates либо закрытый ntfy topic, проверяет
@@ -79,14 +79,15 @@ commands = CommandRegistry(specs=(CommandSpec(
 `read_only`/`idempotent` описывают операцию, но не дают разрешение повторять callback.
 Если задаёте свой required_scope (например load:read), разрешите его и в principal
 приложения, и в actor/chat ACL источника; стандартный command:check_load его не заменяет.
-Список прав можно задать напрямую через `scopes` либо именованным набором `scope_set`
+Список прав можно задать напрямую через `scopes` либо именованным набором `command_set`
 из командного gateway. Сам `CommandSpec.required_scope` остаётся строкой одного права.
 
 ## Подключение к RemoteWatcher
 
 Скопируйте [command_client.example.json](examples/command_client.example.json)
-в закрытый локальный файл. Подставьте ту же Identity и отдельный командный token,
-что разрешены на gateway. CA-файл содержит **root certificate**, не leaf и не key.
+в закрытый локальный файл. Укажите полную Identity экземпляра и его командный
+`gateway_token` или `gateway_token_env`. Они должны соответствовать записи
+`app_clients` на Gateway. В `ca_file` укажите файл корневого сертификата.
 
 ```python
 from remote_watch import RemoteWatcher, WatcherConfig
@@ -136,17 +137,16 @@ instance не превращает команду в обращение к ед�
 
 ## Права и идентификаторы
 
-- `actor_id` — числовой Telegram ID человека, отправившего сообщение.
-- `conversation_id` — ID разрешённого чата; `chat_id` используется в notification config.
-- В личном чате эти числа часто равны, но обозначают разные сущности. В группе
-  conversation_id относится к группе, actor_id — к человеку. Username не заменяет ID.
-- `targets` связывает aliases с полной Identity; `scopes` ограничивают команды.
-- В gateway 1.1.0+ повторяющиеся списки можно вынести в `scope_sets` и явно выбрать
-  через `scope_set` независимо в principal и actor/chat ACL. Старые списки поддерживаются;
-  неизвестная ссылка и два поля одновременно запрещены. См. [CONFIGURATION](CONFIGURATION.md).
-  Проверяются и права приложения, и права actor/chat. Описание callback не выдаёт ACL.
-- Для каждого приложения/instance используйте свой командный token. Один token
-  для двух principals приводит к отказу проверки. Notification token — другой секрет.
+- `user_id` — числовой Telegram ID отправителя. `chat_id` — ID чата, совпадает
+  по смыслу с полем в уведомлениях. В личном чате числа часто равны, в группе
+  они обозначают разных участников проверки: пользователя и чат.
+- `app_client_instances` в `sender_access` перечисляет имена из
+  `app_clients[].instances`. Эти же имена используются в `/rw`.
+- `command_set` ссылается на определение из `command_sets`. Можно указать
+  явный список `scopes`. Право проверяется и у учётной записи приложения, и у
+  отправителя в чате.
+- Два экземпляра с отдельными `gateway_token` задаются двумя `app_clients`.
+  Один Telegram-бот может читать несколько чатов и обслуживать оба экземпляра.
 
 Получите IDs из доверенного собственного Telegram update/клиента. Не публикуйте bot token
 через сторонние диагностические сайты. Не запускайте второй getUpdates reader параллельно

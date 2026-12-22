@@ -1,10 +1,10 @@
 ﻿# Диагностика и эксплуатация
 
-Version 1.1.0
+Version 1.1.1
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261127-003329
+Дата и время последнего изменения: 261127-105814
 ## Что означает готовность
 
 Проверяйте четыре разных уровня: процесс запущен, компонент готов, HTTPS доступен
@@ -93,7 +93,7 @@ Client на соответствующей машине проверяет DNS �
 Остальные причины не получают этой дополнительной задержки.
 Health, приём команд, status/doctor и журнал переходов работают без выдержки:
 недоступность доверенного времени по-прежнему запрещает приём команд.
-Служебные сообщения идут только в `application.alerts.destinations`; регистрация
+Служебные сообщения идут только в `application.alerts.remote_recipients`; регистрация
 приложения не подписывает его чат на серверные сообщения автоматически.
 Местоположение Python-клиента не определяет адресата этих оповещений.
 Все эти настройки находятся внутри `application` → `alerts` в общем файле
@@ -189,13 +189,13 @@ hub handles. Клиент получает точную authenticated квита
 | --- | --- |
 | tcp_refused | Проверить внешний порт, Caddy running/listener/firewall |
 | TLS verify_code | Проверить CA/имя/часы/renew; не отключать TLS |
-| denied | Сверить token, Identity, aliases/targets/scopes; не расширять ACL вслепую |
-| unknown_scope_set | Проверить определение в scope_sets и ссылку scope_set в указанном principal/access |
-| scope_source | Оставить ровно одно поле: scopes либо scope_set; они не объединяются |
+| denied | Сверить gateway_token, Identity, имя получателя или экземпляра и его права |
+| unknown_scope_set | Проверить определение в command_sets и ссылку command_set в указанном app_clients/sender_access |
+| scope_source | Оставить ровно одно поле: scopes либо command_set |
 | busy / HTTP 429 | Сверить busy_reason и этап; временное пересечение должно восстанавливаться |
-| Telegram / HTTP 409 на provider_poll или provider_ack | Найти источник по номеру в `sources` командного JSON. Проверить, кто ещё вызывает getUpdates у этого бота и включён ли webhook |
+| Telegram / HTTP 409 на provider_poll или provider_ack | Найти источник по номеру в `remote_command_sources` командного JSON. Проверить, кто ещё вызывает getUpdates у этого бота и включён ли webhook |
 | time_unavailable | Проверить time_reason, time_health и доступ к каждому настроенному UTC source |
-| source_partial | Проверить указанный в оповещении source_id. Другие готовые читатели продолжают принимать команды |
+| source_partial | Проверить указанный в оповещении source_name. Другие готовые читатели продолжают принимать команды |
 | stale_session | Смотреть heartbeat/reconnect, дать время TTL/backoff |
 | unresolved_results / outcome_conflict | Сохранить журналы и выполнить осознанный разбор |
 | ownership | Найти действующего владельца по актуальному состоянию, не удалить lock |
@@ -211,9 +211,9 @@ Gateway status содержит `alerts` и `alert_delivery`: attempts=0 озн�
 попыток в текущем запуске; accepted — принятие провайдером, не телефон. failed/unknown
 требуют проверки прямого доступа сервера к провайдеру. Падение всей VM требует
 внешнего наблюдателя. Обычный doctor сам уведомлений владельцу не отправляет.
-Для `source_id` выбирайте короткие несекретные имена: они видны получателям
+Для `source_name` выбирайте короткие несекретные имена: они видны получателям
 служебных оповещений `application.alerts`. В status, doctor и журнале остаются
-порядковые номера из списка `sources`.
+порядковые номера из списка `remote_command_sources`.
 
 ## Дополнительные проверки
 

@@ -1,16 +1,16 @@
 ﻿# Развёртывание gateway
 
-Version 1.1.2
+Version 1.1.3
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261103-090725
+Дата и время последнего изменения: 261127-104936
 
 ## Когда он нужен
 
 Gateway централизует доступ к провайдерам и авторизацию нескольких приложений.
 Один сервер обслуживает много Identity, чатов и ntfy topics. Четыре приложения
-не требуют четырёх серверов: добавьте отдельные principals/targets/aliases.
+не требуют четырёх серверов: настройте учётные записи и получателей для каждого приложения.
 Уведомления и команды имеют независимые токены, права, процессы и журналы.
 При прямой отправке уведомлений сервер не нужен; для приёма встроенных команд нужен
 command gateway. Термина relay в текущем API больше нет.
@@ -127,10 +127,10 @@ python -m remote_watch.gateway_server.deploy --directory ./gateway --endpoint ht
 
 ## Настройка и первый запуск
 
-1. Заполните provider settings и principals notification gateway.
-2. Заполните command targets, principals и source actor/chat ACL, если нужны команды.
-   Повторяющиеся права задайте один раз в scope_sets и выберите scope_set в каждом
-   principal/access; явные списки scopes также поддерживаются. Примеры уже используют набор control.
+1. Заполните `remote_recipients` и `app_clients` notification gateway.
+2. Для команд задайте экземпляры в `app_clients[].instances` и права чатам
+   в `remote_command_sources[].sender_access`. Общие списки прав можно вынести
+   в `command_sets` и указать по имени в `command_set`.
 3. Согласуйте Identity, aliases и отдельные gateway tokens с приложениями.
 4. Проверьте общий JSON и отдельные компоненты через --check-config.
 5. Настройте [HTTPS](TLS.md), сохраняя явное CA storage и отдельную папку логов Caddy.
@@ -167,28 +167,44 @@ Manager проверяет filesystem storage, запускает собстве
 
 ## Оповещения владельцу
 
-Получатели задаются в общем файле **config/gateway_server.local.json**, а не в коде:
-раздел `application`, внутри него `alerts`, внутри него список `destinations`.
-Обозначение `application.alerts` описывает эту вложенность, это **не имя файла**.
-Поле `grace_period` находится в том же `alerts`, рядом с `cooldown` и `destinations`.
-Получатели приложений автоматически владельцами сервера не становятся.
+Получатели задаются в `config/gateway_server.local.json` в
+`application.alerts.remote_recipients`. Пустой список `[]` отключает оповещения.
+`grace_period` и `cooldown` находятся рядом с этим полем.
 
-Фрагмент общего JSON для Telegram (остальные разделы и настройки сохраните):
+Если чат уже описан в notification gateway, перечислите имена из
+`remote_recipients[].name` файла, указанного в `notifications.config`:
 
 ```json
 {
   "application": {
-    "ui": "tray",
-    "icon_path": "../logo/remote_watch.ico",
     "alerts": {
       "cooldown": 60,
       "grace_period": 180,
-      "destinations": [
+      "remote_recipients": {
+        "from_notification_gateway": ["app1-telegram"],
+        "display_mode": "text"
+      }
+    }
+  }
+}
+```
+
+Выбирайте только тех получателей, которым нужны служебные сообщения. При
+отсутствии `display_mode` Gateway использует оформление каждого получателя.
+
+Для отдельного получателя укажите полный список в том же поле. Этот вариант
+работает и в установке без компонента notifications:
+
+```json
+{
+  "application": {
+    "alerts": {
+      "remote_recipients": [
         {
-          "alias": "operator",
+          "name": "operator",
           "provider": "telegram",
           "settings": {
-            "token": "123456789:REPLACE_WITH_YOUR_BOT_TOKEN",
+            "telegram_token_env": "RW_OPERATOR_TELEGRAM_TOKEN",
             "chat_id": 123456789,
             "display_mode": "text"
           }
@@ -199,13 +215,11 @@ Manager проверяет filesystem storage, запускает собстве
 }
 ```
 
-Замените заглушки token/chat_id своими значениями. Вместо `token` допустим
-`token_env` с именем переменной окружения, но не оба поля одновременно.
-`destinations` может содержать несколько получателей; `[]` отключает оповещения.
-Допустим ntfy с теми же настройками назначения, что у обычных уведомлений.
-Каналы прямые,
-не обращаются к собственному gateway; максимум восемь назначений, по 16 ожидающих
-сообщений, одна попытка отправки. Cooldown объединяет близкие переходы одного компонента.
+Для Telegram используйте `telegram_token` или `telegram_token_env`, для ntfy —
+`ntfy_token` или `ntfy_token_env` и `topic`. В обоих вариантах Gateway создаёт
+отдельные прямые каналы. Отправка не зависит от listener уведомлений. Предел —
+восемь получателей, по 16 ожидающих сообщений и одна попытка на сообщение.
+Cooldown объединяет близкие переходы одного компонента.
 
 Сообщения на английском идут при замеченных manager failed/degraded/restarting
 и последующем ready. При плановой остановке из трея, CLI, службы или по Ctrl+C

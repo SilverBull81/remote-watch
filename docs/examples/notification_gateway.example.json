@@ -1,46 +1,46 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "gateway": {
     "capacity": 32
   },
-  "destinations": [
+  "remote_recipients": [
     {
-      "alias": "app1-telegram",
+      "name": "app1-telegram",
       "provider": "telegram",
       "settings": {
-        "token_env": "APP1_TELEGRAM_TOKEN",
+        "telegram_token_env": "APP1_TELEGRAM_TOKEN",
         "chat_id": 123456781
       }
     },
     {
-      "alias": "app2-telegram",
+      "name": "app2-telegram",
       "provider": "telegram",
       "settings": {
-        "token_env": "APP2_TELEGRAM_TOKEN",
+        "telegram_token_env": "APP2_TELEGRAM_TOKEN",
         "chat_id": 123456782
       }
     },
     {
-      "alias": "app3-telegram",
+      "name": "app3-telegram",
       "provider": "telegram",
       "settings": {
-        "token_env": "APP3_TELEGRAM_TOKEN",
+        "telegram_token_env": "APP3_TELEGRAM_TOKEN",
         "chat_id": 123456783
       }
     },
     {
-      "alias": "app4-telegram",
+      "name": "app4-telegram",
       "provider": "telegram",
       "settings": {
-        "token_env": "APP4_TELEGRAM_TOKEN",
+        "telegram_token_env": "APP4_TELEGRAM_TOKEN",
         "chat_id": 123456784
       }
     }
   ],
-  "principals": [
+  "app_clients": [
     {
       "name": "app1",
-      "token_env": "APP1_GATEWAY_TOKEN",
+      "gateway_token_env": "APP1_GATEWAY_TOKEN",
       "identity": {
         "service": "app1",
         "environment": "production",
@@ -48,13 +48,13 @@
         "host": "app-host",
         "instance_id": "one"
       },
-      "aliases": [
+      "allowed_remote_recipients": [
         "app1-telegram"
       ]
     },
     {
       "name": "app2",
-      "token_env": "APP2_GATEWAY_TOKEN",
+      "gateway_token_env": "APP2_GATEWAY_TOKEN",
       "identity": {
         "service": "app2",
         "environment": "production",
@@ -62,13 +62,13 @@
         "host": "app-host",
         "instance_id": "one"
       },
-      "aliases": [
+      "allowed_remote_recipients": [
         "app2-telegram"
       ]
     },
     {
       "name": "app3",
-      "token_env": "APP3_GATEWAY_TOKEN",
+      "gateway_token_env": "APP3_GATEWAY_TOKEN",
       "identity": {
         "service": "app3",
         "environment": "production",
@@ -76,13 +76,13 @@
         "host": "app-host",
         "instance_id": "one"
       },
-      "aliases": [
+      "allowed_remote_recipients": [
         "app3-telegram"
       ]
     },
     {
       "name": "app4",
-      "token_env": "APP4_GATEWAY_TOKEN",
+      "gateway_token_env": "APP4_GATEWAY_TOKEN",
       "identity": {
         "service": "app4",
         "environment": "production",
@@ -90,7 +90,7 @@
         "host": "app-host",
         "instance_id": "one"
       },
-      "aliases": [
+      "allowed_remote_recipients": [
         "app4-telegram"
       ]
     }
