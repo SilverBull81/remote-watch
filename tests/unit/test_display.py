@@ -1,20 +1,16 @@
 ﻿# Отображение уведомлений без изменения исходных данных и протокола доставки.
 #
-# Version 1.0.5
+# Version 1.0.6
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-164146
+# Дата и время последнего изменения: 261222-114826
 #
 # Тесты:
 # -> test_display_modes(): Прежний full, различимый compact и только текст с исключением
-#
 # -> test_display_validation(): Проверка настроек назначения до открытия сети
-#
 # -> test_notification_gateway_display_wire(): Строгое расширение wire и сохранение старых схем
-#
 # -> test_notification_gateway_display_invalid(): Отказ повреждённым настройкам отображения
-#
 # -> test_notification_gateway_display_configuration(): Выбор версии и приоритет клиентского режима
 
 

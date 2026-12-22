@@ -1,34 +1,23 @@
 ﻿# Проверки комплекта установки, сохранения рабочих данных и безопасного CLI.
 #
-# Version 1.0.4
+# Version 1.0.5
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261103-090725
+# Дата и время последнего изменения: 261222-114826
 #
 # Тесты:
 # -> test_new_installation(): Согласованность новой установки и отсутствие побочных действий
-#
 # -> test_existing_installation(): Сохранение прежних конфигов и постоянного состояния
-#
 # -> test_dry_run_and_updates(): Preview и отдельные предложения обновления
-#
 # -> test_validation(): Полная проверка аргументов до записи
-#
 # -> test_output_links(): Запрет записи через ссылки
-#
 # -> test_exclusive_write(): Отказ от перезаписи при конкурентном создании
-#
 # -> test_managed(): Явное владение Caddy и сохранение его конфига
-#
 # -> test_cli(): Безопасный вывод ошибок и различий
-#
 # -> test_launchers(): Настоящий запуск PowerShell или POSIX shell из другой папки
-#
 # -> test_preflight_conflict(): Проверка всего плана перед первой записью
-#
 # -> test_legacy_layout(): Отказ от смешивания старой и новой структуры до записи
-#
 # -> test_nested_config_link(): Защита вложенной папки примеров от записи через ссылку
 
 
@@ -121,8 +110,13 @@ def test_new_installation(
     assert "https://gateway.example.test:8443" in caddy and "handle_path" not in caddy
     assert ("127.0.0.1:8766" in caddy) == (components in ("both", "commands"))
     assert ("127.0.0.1:8765" in caddy) == (components in ("both", "notifications"))
-    for client in (root / "config/examples").glob("*client*.json"):
-        assert json.loads(client.read_text())["endpoint"] == options.endpoint
+    for example in (root / "config/examples").glob("*.json"):
+        raw = example.read_bytes()
+        settings = json.loads(raw)
+        expected = json.dumps(settings, indent=4, ensure_ascii=False) + "\n"
+        assert raw == expected.replace("\n", "\r\n").encode("utf-8")
+        if "client" in example.name:
+            assert settings["endpoint"] == options.endpoint
 
     assert not (root / "data").exists() and not (root / "caddy-data").exists()
 #------------------------------------------------------------------------------------------------------------------

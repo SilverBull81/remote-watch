@@ -1,10 +1,10 @@
 ﻿# HTTPS и Caddy
 
-Version 1.0.2
+Version 1.0.3
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261103-111759
+Дата и время последнего изменения: 261222-114826
 
 ## Общая схема
 
@@ -29,7 +29,8 @@ firewall только для выбранного HTTPS-порта и довер
 deploy показывают маршруты и ограничения. Для рабочего файла нового комплекта
 используйте config/Caddyfile. Замените host, порт и абсолютные пути.
 Для Windows путь storage можно писать с `/`, например `C:/Apps/RemoteWatch/caddy-data`.
-Путь журнала выделите отдельно: `C:/Apps/RemoteWatch/logs/caddy/caddy-runtime.jsonl`.
+Deploy указывает журнал `logs/caddy-runtime.log`. Можно выбрать отдельную папку,
+например `C:/Apps/RemoteWatch/logs/caddy/caddy-runtime.jsonl`.
 
 ## Internal CA и клиенты
 

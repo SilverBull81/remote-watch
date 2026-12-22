@@ -1,32 +1,24 @@
 ﻿# Проверки регистрации команд, partial и неизменяемого контекста.
 #
-# Version 1.0.5
+# Version 1.0.6
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-164146
+# Дата и время последнего изменения: 261222-114826
 #
 # Функции:
 # -> set_stop(): Пример обработчика приложения
-#
 # -> context_status(): Обработчик с явным контекстом
-#
 # -> async_status(): Асинхронный обработчик приложения
-#
 # -> validate_count(): Валидатор аргументов команды
 #
 # Тесты:
 # -> test_partial_callbacks_are_not_invoked_by_registration(): Регистрация словаря не вызывает partial и копирует
 #    набор команд
-#
 # -> test_specs_and_async_callbacks(): Явные спецификации и async-функции регистрируются вместе
-#
 # -> test_registry_copies_specs_and_rejects_duplicates(): Реестр фиксирует список и запрещает неоднозначные имена
-#
 # -> test_invalid_command_specs(): Неправильный callback или политика отклоняются до исполнения
-#
 # -> test_context_copies_arguments(): Аргументы контекста копируются и не выводятся в repr
-#
 # -> test_context_rejects_unbounded_arguments(): Контекст не удерживает произвольные объекты или неограниченные
 #    данные
 

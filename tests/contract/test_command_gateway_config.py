@@ -1,10 +1,10 @@
 ﻿# Проверки JSON-настроек и управления двумя приложениями через один hub.
 #
-# Version 1.1.0
+# Version 1.1.1
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261127-104936
+# Дата и время последнего изменения: 261222-114826
 #
 # Классы:
 # -> FakeTime: Подставное время без внешней сети
@@ -13,21 +13,17 @@
 #
 # Функции:
 # -> settings(): Подставные настройки двух приложений и общего чата
-#
 # -> write_config(): Запись только синтетических настроек теста
 #
 # Тесты:
 # -> test_command_config(): Строгие настройки без сети и раскрытия значений
-#
-# -> test_time_configuration(): Загрузка UTC-настроек без сети и безопасный отказ от неверных полей.
-#
-# -> test_independent_sources(): Продолжение команд после отказа одного провайдера.
-#    Вложенные объявления:
-#    -> scenario(): Приём новой команды через исправный источник и настоящий HTTP.
-#
 # -> test_gateway_two_applications(): Команды двум экземплярам в одном чате через настоящий HTTP
 #    Вложенные объявления:
 #    -> scenario(): Изолированный асинхронный сценарий проверки
+# -> test_independent_sources(): Продолжение команд после отказа одного провайдера.
+#    Вложенные объявления:
+#    -> scenario(): Приём новой команды через исправный источник и настоящий HTTP.
+# -> test_time_configuration(): Загрузка UTC-настроек без сети и безопасный отказ от неверных полей.
 
 
 #******************************************************************************************************************
@@ -105,18 +101,18 @@ def write_config(
     """
     Write a synthetic local JSON fixture, never a real credential file.
 
-    :param path: Explicit local data path or fixed HTTP operation path.
+    :param path: Temporary synthetic configuration file.
     :type path: Path
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: Synthetic JSON settings for this test.
     :type value: dict[str, Any]
 
     :return: Resolved local path relative to its configuration file.
     :rtype: Path
     """
 
-    # path — явный путь локальных данных либо фиксированный путь HTTP-операции.
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # path — временный файл теста.
+    # value — синтетические настройки теста.
 
     path.write_text(json.dumps(value), encoding="utf-8")
     return path

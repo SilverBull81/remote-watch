@@ -1,15 +1,15 @@
 ﻿# Явные JSON-настройки командного сервера и клиента приложения.
 #
-# Version 1.1.1
+# Version 1.1.2
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261127-104936
+# Дата и время последнего изменения: 261222-114826
 #
 # Классы:
 # -> CommandConfigError: Безопасная ошибка с названием раздела настроек
 #    Конструктор:
-#    -> __init__(): Подготовка состояния объекта.
+#    -> __init__(): Безопасная диагностика структуры командного JSON
 #
 # -> ProviderBinding: Связь политики источника с настройками провайдера
 #    Специальные методы:
@@ -21,35 +21,22 @@
 #
 # Функции:
 # -> load_command_gateway(): Чтение и проверка серверных настроек
-#
 # -> check_command_gateway(): Проверка структуры без чтения окружения и сетевых запросов
-#
 # -> load_command_client(): Подготовка клиента с новой сессией и постоянным журналом
-#
 # -> read_command_json(): Чтение ограниченного строгого JSON
 #
+# Служебные функции:
 # -> _read_command_document(): Чтение схемы вместе с текстом для координат ошибок.
-#
 # -> _gateway(): Проверка разделов серверного JSON
-#
 # -> _instances(): Проверка адресов и полных Identity экземпляров.
-#
 # -> _scope_sets(): Проверка именованных наборов без раскрытия их имён в ошибках.
-#
 # -> _scopes(): Выбор явного списка либо одного именованного набора прав.
-#
 # -> _credential(): Проверка и разрешение выбранного секрета
-#
 # -> _path(): Путь относительно файла настроек
-#
 # -> _schema(): Проверка версии командных настроек
-#
 # -> _keys(): Проверка обязательных и лишних полей
-#
 # -> _items(): Проверка конечного списка настроек
-#
 # -> _pairs(): Отказ от повторяющихся ключей JSON
-#
 # -> _constant(): Отказ от нечисловых JSON-констант
 
 
@@ -360,14 +347,14 @@ def load_command_gateway(
     """
     Read explicit server settings, resolving principal environment references only on this call.
 
-    :param path: Explicit local data path or fixed HTTP operation path.
+    :param path: Server configuration JSON file.
     :type path: str | Path
 
     :return: Validated command-only gateway configuration.
     :rtype: CommandGatewayConfig
     """
 
-    # path — явный путь локальных данных либо фиксированный путь HTTP-операции.
+    # path — путь к JSON командного шлюза.
 
     return _gateway(Path(path), True)
 #------------------------------------------------------------------------------------------------------------------
@@ -382,11 +369,11 @@ def check_command_gateway(
     """
     Validate server structure without resolving environment values or contacting providers.
 
-    :param path: Explicit local data path or fixed HTTP operation path.
+    :param path: Server configuration JSON file.
     :type path: str | Path
     """
 
-    # path — явный путь локальных данных либо фиксированный путь HTTP-операции.
+    # path — путь к JSON, который проверяется без чтения секретов из окружения.
 
     _gateway(Path(path), False)
 #------------------------------------------------------------------------------------------------------------------
@@ -402,7 +389,7 @@ def load_command_client(
     """
     Build one fresh-session client from local settings while retaining its durable journal path.
 
-    :param path: Explicit local data path or fixed HTTP operation path.
+    :param path: Command client JSON file containing the endpoint, identity and journal path.
     :type path: str | Path
 
     :param commands: Application-owned immutable callback registry.
@@ -412,7 +399,7 @@ def load_command_client(
     :rtype: CommandClient
     """
 
-    # path — явный путь локальных данных либо фиксированный путь HTTP-операции.
+    # path — путь к клиентскому JSON, от которого считаются ссылки на CA и журнал.
     # commands — реестр обработчиков, заданный приложением.
 
     field_name = "client"
@@ -426,6 +413,8 @@ def load_command_client(
         _keys(value, {"schema_version", "identity", "endpoint", "state_file", "owner_id"},
               {token_field, token_field + "_env", "ca_file", "allow_loopback_http", "display_mode"}, field_name)
         token = _credential(value, True, token_field)
+
+        # Новая сессия сохраняет исходную Identity и список обработчиков приложения.
         field_name = "client.identity"
         identity = Identity(**value["identity"])
         session = token_hex(16)
@@ -437,6 +426,8 @@ def load_command_client(
         registration = CommandRegistration(
             identity=identity, session_id=session, capabilities=capabilities,
             command_display_mode=value.get("display_mode"))
+
+        # Транспорт получает полностью настроенный контекст. Относительный CA ищем рядом с JSON.
         context = ssl.create_default_context()
         if value.get("ca_file") is not None:
             field_name = "client.ca_file"
@@ -448,6 +439,8 @@ def load_command_client(
         field_name, code = "client.endpoint", "endpoint_invalid"
         transport = HttpsCommandTransport(value["endpoint"], token, ssl_context=context,
                                          allow_loopback_http=value.get("allow_loopback_http", False))
+
+        # Сессия становится новым поколением владельца прежнего журнала.
         field_name, code = "client.state_file", "config_value"
         state_file = _path(location, value["state_file"])
         field_name = "client.owner_id"
@@ -473,14 +466,14 @@ def read_command_json(
     """
     Read at most one MiB of strict JSON without importing Python factories or revealing values.
 
-    :param path: Explicit local data path or fixed HTTP operation path.
+    :param path: Local JSON configuration to open.
     :type path: Path
 
     :return: Strict JSON object read from the bounded configuration file.
     :rtype: dict[str, Any]
     """
 
-    # path — явный путь локальных данных либо фиксированный путь HTTP-операции.
+    # path — путь к локальному JSON, который будет прочитан с ограничением размера.
 
     return _read_command_document(path)[0]
 #------------------------------------------------------------------------------------------------------------------
@@ -542,7 +535,7 @@ def _gateway(
     """
     Validate nested server sections using fixed error paths and exact allowed keys.
 
-    :param path: Explicit local data path or fixed HTTP operation path.
+    :param path: Resolved server configuration JSON path.
     :type path: Path
 
     :param resolve_environment: Whether environment credentials may be resolved now.
@@ -552,7 +545,7 @@ def _gateway(
     :rtype: CommandGatewayConfig
     """
 
-    # path — явный путь локальных данных либо фиксированный путь HTTP-операции.
+    # path — путь к серверному JSON, от которого считается state_dir.
     # resolve_environment — разрешать ли сейчас ссылки на переменные окружения.
 
     field_name = "config"
@@ -888,7 +881,7 @@ def _credential(
     """
     Validate one literal or environment credential without exposing its origin or value.
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: One client grant or the client configuration object.
     :type value: dict[str, Any]
 
     :param resolve_environment: Whether environment credentials may be resolved now.
@@ -901,7 +894,7 @@ def _credential(
     :rtype: str
     """
 
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # value — настройки одного клиента, включая имя поля с токеном.
     # resolve_environment — разрешать ли сейчас ссылки на переменные окружения.
     # token_field — имя поля текущей схемы, значение токена в диагностику не передаётся.
 
@@ -934,7 +927,7 @@ def _path(
     :param location: Absolute path of the configuration file.
     :type location: Path
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: Absolute or configuration-relative path string.
     :type value: str
 
     :return: Resolved local path relative to its configuration file.
@@ -942,7 +935,7 @@ def _path(
     """
 
     # location — абсолютный путь файла настроек.
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # value — локальный путь из JSON, абсолютный либо относительно файла настроек.
 
     if type(value) is not str or not value.strip() or "\0" in value:
         raise ValueError("invalid configuration path")
@@ -960,14 +953,14 @@ def _schema(
     """
     Require the command-specific JSON schema without accepting a Boolean as its version.
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: Root command configuration object.
     :type value: dict[str, Any]
 
     :return: Explicit schema version used to select the allowed JSON keys.
     :rtype: int
     """
 
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # value — верхний объект командного JSON с обязательной schema_version.
 
     version = value.get("schema_version")
     if type(version) is not int or version not in (1, 2):
@@ -988,7 +981,7 @@ def _keys(
     """
     Reject missing and unknown keys before constructing typed objects.
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: Decoded JSON value at the expected object position.
     :type value: Any
 
     :param required: Required JSON object keys.
@@ -1001,7 +994,7 @@ def _keys(
     :type field_name: str
     """
 
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # value — объект на проверяемом уровне JSON.
     # required — обязательные поля JSON-объекта.
     # optional — допустимые необязательные поля объекта.
     # field_name — фиксированный путь схемы, без имён целей и других значений пользователя.
@@ -1034,7 +1027,7 @@ def _items(
     """
     Require a nonempty bounded JSON list instead of accepting arbitrary iterables.
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: Decoded JSON value at the expected array position.
     :type value: Any
 
     :param maximum: Maximum permitted number of JSON list items.
@@ -1047,7 +1040,7 @@ def _items(
     :rtype: list[Any]
     """
 
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # value — значение поля, для которого схема требует непустой список.
     # maximum — наибольшее допустимое число элементов списка JSON.
     # field_name — известное имя поля для понятного сообщения об ошибке.
 
@@ -1096,11 +1089,11 @@ def _constant(
     """
     Reject nonfinite JSON constants without including them in diagnostics.
 
-    :param value: Untrusted configuration or provider value under validation.
+    :param value: Nonstandard numeric token reported by the JSON parser.
     :type value: str
     """
 
-    # value — проверяемое значение настроек либо ответа провайдера.
+    # value — NaN или Infinity, обнаруженный при чтении JSON.
 
     raise CommandConfigError("config", "config_json", json_reason="constant")
 #------------------------------------------------------------------------------------------------------------------

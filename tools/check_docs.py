@@ -1,14 +1,13 @@
 ﻿# Проверка публичных инструкций, ссылок, примеров и границы private-документации.
 #
-# Version 1.0.1
+# Version 1.0.2
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-202944
+# Дата и время последнего изменения: 261222-114826
 #
 # Функции:
 # -> main(): Проверка пользовательских документов и поставляемых шаблонов
-#
 # -> check_markdown(): Ссылки, кодировка и отсутствие частной инфраструктуры в документе
 
 
@@ -60,9 +59,12 @@ def main() -> int:
         raw = path.read_bytes()
         try:
             text = raw.decode("utf-8")
-            json.loads(text)
+            value = json.loads(text)
             if raw.startswith(b"\xef\xbb\xbf"):
                 raise ValueError
+            expected = json.dumps(value, ensure_ascii=False, indent=4) + "\n"
+            if text != expected.replace("\n", "\r\n"):
+                issues.append(f"{path.relative_to(root).as_posix()}: json_example_layout")
             if re.search(r"\b(?:ru|lv|spambot)\b|C:[/\\]+Work[/\\]+", text, re.IGNORECASE):
                 issues.append(f"{path.relative_to(root).as_posix()}: private_infrastructure_reference")
         except (UnicodeError, ValueError):
@@ -104,6 +106,11 @@ def check_markdown(
         issues.append("document_encoding")
 
     text = data.decode("utf-8-sig")
+    header = text.splitlines()[:9]
+    if (not any(re.fullmatch(r"Version [1-9]\d*\.\d\.\d", line) for line in header)
+            or not any(line.startswith("Автор: ") for line in header)
+            or not any(re.fullmatch(r"Дата и время последнего изменения: \d{6}-\d{6}", line) for line in header)):
+        issues.append("document_metadata")
     if re.search(r"\b(?:LV|RU)\b|(?i:SpamBot)|(?i:C:[/\\]Work[/\\])", text):
         issues.append("private_infrastructure_reference")
 

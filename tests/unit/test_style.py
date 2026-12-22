@@ -1,14 +1,13 @@
 ﻿# Проверка защиты единых правил оформления от повторных расхождений.
 #
-# Version 1.0.1
+# Version 1.0.2
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-164146
+# Дата и время последнего изменения: 261222-114826
 #
 # Тесты:
 # -> test_style_regressions(): Нарушения согласованных правил обнаруживаются без исполнения файла
-#
 # -> test_package_guard(): Пакет не содержит служебного запуска
 
 
@@ -40,6 +39,9 @@ import pytest
     ("fields", "dataclass_field_documentation:config"),
     ("sections", "missing_section:КЛАССЫ"),
     ("inventory", "missing_inventory:ServiceSpec"),
+    ("function_order", "inventory_declaration_order"),
+    ("fixture_group", "inventory_declaration_order"),
+    ("method_order", "inventory_method_order"),
     ("method_group", "method_inventory_group:arguments"),
     ("section_spacing", "section_spacing"),
     ("block_spacing", "opening_block_spacing"),
@@ -77,6 +79,8 @@ def test_style_regressions(
     source = root / "src/remote_watch/gateway_server/service.py"
     if change == "internal_heading":
         source = root / "tools/check_style.py"
+    elif change == "fixture_group":
+        source = root / "tests/conftest.py"
 
     assert not check(source)
     text = source.read_text(encoding="utf-8-sig")
@@ -100,6 +104,17 @@ def test_style_regressions(
         text = text.replace("# КЛАССЫ", "# ГРУППА", 1)
     elif change == "inventory":
         text = text.replace("# -> ServiceSpec:", "# -> MissingSpec:", 1)
+    elif change == "function_order":
+        names = ("# -> current_sid", "# -> make_plan")
+        first, second = [line for line in text.splitlines() if line.startswith(names)]
+        text = text.replace(first + "\n" + second, second + "\n" + first, 1)
+    elif change == "fixture_group":
+        text = text.replace("# Фикстуры:", "# Функции:", 1)
+    elif change == "method_order":
+        first, second = [line for line in text.splitlines() if line.startswith(
+            ("#    -> arguments(", "#    -> __post_init__("))]
+        marker = "\n#    Специальные методы:\n"
+        text = text.replace(first + marker + second, second + marker + first, 1)
     elif change == "method_group":
         text = text.replace("#    Интерфейс:", "#    Служебные методы:", 1)
     elif change == "section_spacing":

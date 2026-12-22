@@ -1,22 +1,20 @@
 ﻿# Проверка формальных правил оформления Python-файлов проекта без изменения исходников.
 #
-# Version 1.0.8
+# Version 1.0.9
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261103-111759
+# Дата и время последнего изменения: 261222-114826
 #
 # Функции:
 # -> main(): Проверка всех поддерживаемых Python-файлов репозитория
 #
+# Служебные функции:
 # -> _check_file(): Общие правила оформления одного модуля
-#
 # -> _check_function(): Проверка сигнатуры, docstring и пояснений функции
-#
 # -> _check_class(): Проверка полей dataclass и порядка методов класса
-#
 # -> _check_sections(): Проверка секций по реальному содержимому модуля
-#
+# -> _check_inventory_order(): Сверка групп и порядка объявлений в оглавлении.
 # -> _check_opening(): Открывающие границы классов, функций и вложенных методов
 
 
@@ -396,7 +394,8 @@ def _check_sections(
 
         marker = "# -> " + node.name + ":"
         block = header.partition(marker)[2]
-        block = re.split(r"\n# -> |\n# (?:Классы|Функции|Тесты|Константы):", block, maxsplit=1)[0]
+        groups = r"Классы|Функции|Служебные функции|Фикстуры|Тесты|Константы|Экспорт"
+        block = re.split(r"\n# -> |\n# (?:" + groups + "):", block, maxsplit=1)[0]
         if "# Классы:" not in header or not block:
             issues.append((node.lineno, "class_inventory_group"))
 
@@ -414,6 +413,8 @@ def _check_sections(
             if entry is None or not headings or headings[-1] != group:
                 issues.append((method.lineno, "method_inventory_group:" + method.name))
 
+    issues.extend(_check_inventory_order(tree, header))
+
     # Разделяем группы двумя пустыми строками; строковые примеры не создают
     # группы, если рядом нет полного оформленного заголовка секции.
     for index, line in enumerate(lines):
@@ -428,6 +429,86 @@ def _check_sections(
             before -= 1
         if blanks != 2:
             issues.append((index + 1, "section_spacing"))
+
+    return issues
+#------------------------------------------------------------------------------------------------------------------
+
+#------------------------------------------------------------------------------------------------------------------
+# СЛУЖЕБНАЯ ФУНКЦИЯ : Сверка групп и порядка объявлений в оглавлении
+#------------------------------------------------------------------------------------------------------------------
+def _check_inventory_order(
+    tree: ast.Module,
+    header: str,
+    ) -> list[tuple[int, str]]:
+
+    """
+    Match top-level declarations and each class's methods in their inventory groups.
+
+    :param tree: Module AST with the actual declaration order.
+    :type tree: ast.Module
+
+    :param header: Leading metadata and inventory comments.
+    :type header: str
+
+    :return: Safe style diagnostics for declarations, groups and method order.
+    :rtype: list[tuple[int, str]]
+    """
+
+    # tree — ожидаемые записи берём из кода, включая pytest-фикстуры с произвольным именем.
+    # header — верхнеуровневые записи сгруппированы, вложенные остаются возле своего владельца.
+
+    declarations = (ast.FunctionDef, ast.AsyncFunctionDef)
+    groups = {name: [] for name in ("Классы", "Функции", "Служебные функции", "Фикстуры", "Тесты")}
+    classes = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            groups["Классы"].append(node.name)
+            classes[node.name] = node
+        elif isinstance(node, declarations):
+            if any(ast.unparse(item).split("(", 1)[0].split(".")[-1] == "fixture"
+                   for item in node.decorator_list):
+                group = "Фикстуры"
+            elif node.name.startswith("test_"):
+                group = "Тесты"
+            elif node.name.startswith("_"):
+                group = "Служебные функции"
+            else:
+                group = "Функции"
+            groups[group].append(node.name)
+
+    listed: dict[str, list[str]] = {}
+    class_methods = {name: [] for name in classes}
+    group = None
+    class_name = None
+    issues = []
+    for line in header.splitlines():
+        heading = re.fullmatch(r"# ([А-Яа-яЁё][А-Яа-яЁё ]*):", line)
+        if heading:
+            group = heading[1]
+            class_name = None
+            if group in groups:
+                if group in listed:
+                    issues.append((1, "duplicate_inventory_group"))
+                listed.setdefault(group, [])
+            continue
+
+        entry = re.match(r"# -> (\w+)(?:\(\))?:", line)
+        if entry and group in groups:
+            listed[group].append(entry[1])
+            class_name = entry[1] if group == "Классы" and entry[1] in classes else None
+        elif class_name is not None:
+            method = re.match(r"# {4,5}-> (\w+)\(\):", line)
+            if method:
+                class_methods[class_name].append(method[1])
+
+    expected_groups = [(name, members) for name, members in groups.items() if members]
+    if list(listed.items()) != expected_groups:
+        issues.append((1, "inventory_declaration_order"))
+
+    for name, node in classes.items():
+        expected = [item.name for item in node.body if isinstance(item, declarations)]
+        if class_methods[name] != expected:
+            issues.append((node.lineno, "inventory_method_order"))
 
     return issues
 #------------------------------------------------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 ﻿# Gateway server: первый запуск
 
-Version 1.1.3
+Version 1.1.4
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261127-104936
+Дата и время последнего изменения: 261222-114826
+
 Комплект создан remote-watch **@@VERSION@@**. Он не устанавливает зависимости,
 не запускает процессы, не регистрирует службы и не читает environment credentials.
 
@@ -47,7 +48,7 @@ config/command_gateway.local.json; для нового managed Caddy — config/
    NotificationGatewayClientConfig. Client endpoint — внешний HTTPS origin.
 7. Настройте Caddy и доверие root CA. Для существующей Caddy-службы оставьте external;
    config/examples/Caddyfile.example не заменяет рабочий Caddyfile автоматически. Для Caddy нужен
-   отдельный logs/caddy и доступ его аккаунта на создание/ротацию файлов и storage.
+   доступ аккаунта к storage и папке журнала. Образец пишет logs/caddy-runtime.log.
 8. Удалите неиспользуемый компонент из общего JSON. Неиспользуемые получатели
    удаляются также из списков allowed_remote_recipients и from_notification_gateway. Публичный ntfy не допускается для команд.
 

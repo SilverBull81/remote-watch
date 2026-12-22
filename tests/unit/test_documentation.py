@@ -1,14 +1,13 @@
 ﻿# Проверка защиты публичных инструкций от частных ссылок и испорченных примеров.
 #
-# Version 1.1.0
+# Version 1.1.1
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-185741
+# Дата и время последнего изменения: 261222-114826
 #
 # Тесты:
 # -> test_document_checks(): Неверные ссылки, частные пути и Python-примеры обнаруживаются без сети
-#
 # -> test_documentation_examples(): Актуальные Python-примеры исполняются с подставным провайдером
 
 
@@ -43,6 +42,7 @@ from remote_watch import DeliveryResult, DeliveryStatus
     ("[missing](missing.md)", "broken_local_link"),
     ("```python\ndef broken(\n```", "python_example_syntax"),
     ("# Example\n\nPublic instructions", None),
+    ("No metadata", "document_metadata"),
 ])
 def test_document_checks(
     tmp_path: Path,
@@ -68,7 +68,10 @@ def test_document_checks(
     tool = Path(__file__).resolve().parents[2] / "tools/check_docs.py"
     check = runpy.run_path(str(tool))["check_markdown"]
     page = tmp_path / "README.md"
-    page.write_bytes(b"\xef\xbb\xbf" + body.replace("\n", "\r\n").encode("utf-8"))
+    header = ("# Synthetic document\n\nVersion 1.0.0\n\nАвтор: Example\n\n"
+              "Дата и время последнего изменения: 260101-000000\n\n")
+    text = body if expected == "document_metadata" else header + body
+    page.write_bytes(text.replace("\n", "\r\n").encode("utf-8-sig"))
     result = check(page, tmp_path)
     assert result == ([expected] if expected else [])
 #------------------------------------------------------------------------------------------------------------------

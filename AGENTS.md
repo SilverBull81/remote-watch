@@ -1,50 +1,20 @@
 ﻿# Repository Instructions
 
-Version 1.8.7
+Version 1.8.8
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261125-105907
+Дата и время последнего изменения: 261222-114826
 
 ## Intent and current status
 
 Remote Watch integrates standard Python logging with bounded asynchronous notifications
 and optional authenticated command routing. Python 3.10+, Windows/Linux, optional provider extras.
-The current package version is in pyproject.toml.
-Stable 1.3.0 is published under immutable annotated tag v1.3.0:
-https://github.com/SilverBull81/remote-watch/releases/tag/v1.3.0
-Release commit: 7859731a2b9f17787bc983edb1db90e8a8976a27. Public wheel, sdist and
-SHA256SUMS.txt downloads match local hashes; source archive contains ICO, no PNG/private.
-New deploy kits put operational configs in config/ and all server/client examples under
-config/examples/. Launchers, tray/service and systemd choose config/gateway_server.local.json.
-Template paths are based on working copies in config, preserving root control/logs/data/logo
-through ../; examples must be copied into config before use. Explicit external config references
-remain in place and are never copied or parsed for secrets. Default managed Caddyfile is config/Caddyfile.
-Flat-root gateway_server.local.json blocks ordinary deploy before writes with layout_migration_required;
---update-templates may render separate proposals. Operator migration preserves exact SQLite/CA paths,
-rebinds the service explicitly and retires the old per-config-path tray controller.
-Old explicit runtime CLI paths still work; package upgrade does not migrate production.
-Current clean Windows core/extras evidence: docs/development/VALIDATION.md.
-No new CI/Linux, native service migration or field acceptance is claimed by release checks.
-Production was not modified by release publication; later authorized local maintenance is private evidence.
-Daily JSONL logs, bounded owner-alert grace and one planned-stop notice remain available.
-Scope sets expand into existing immutable grants; public wire/hash/SQLite/ACL semantics are unchanged.
-
-The owner selected stable patch/minor versions after checks, without dev by default;
-reserve rc for substantial or uncertain work. Release policy: docs/development/README.md.
-Use immutable annotated vMAJOR.MINOR.PATCH tags. Full CI is for agreed major work,
-not every push. Publish on GitHub; no PyPI or EXE is requested. Production installation
-is operator-owned. MIT applies; releases and source tags ship ICO only, not editable PNG/private.
-Last full eight-job CI tested 1.0.0 code commit 5ebf78c9378eaa8e8a6589b2e63fc31910357001,
-run 38609427482. Do not claim that matrix covers later releases.
-
-Functional milestone 0.4 is complete by owner field acceptance and that CI evidence.
-The owner accepted field notifications/commands/reconnect, deploy/doctor, Windows service,
-tray, install/remove/reinstall, reboot, crash tests and delivery of gateway owner alerts.
-These are conversation evidence, not independently inspected reports for every test.
-Do not infer private ntfy command or real systemd acceptance. Notification-health recovery
-field observation is deferred beyond 0.4. The owner confirmed the 1.0.1 tray fix in the GUI;
-legacy 1.0.0 needs one manual controller-only transition (docs/SERVICES.md).
+The package version is in pyproject.toml. User instructions are in README.md and
+docs/README.md. Development rules and release checks are in docs/development/.
+Use immutable annotated vMAJOR.MINOR.PATCH tags and publish wheel, sdist and
+SHA256SUMS.txt on GitHub. Production installation is operator-owned.
+MIT applies. Releases and source tags ship ICO only.
 
 ## Read relevant context
 

@@ -1,25 +1,20 @@
 ﻿# Проверки ежедневных журналов, смены даты, владения файлами и интеграции с watcher.
 #
-# Version 1.0.3
+# Version 1.0.4
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261014-185741
+# Дата и время последнего изменения: 261222-114826
 #
 # Функции:
 # -> record_at(): Запись logging с явно заданным временем создания
 #
 # Тесты:
 # -> test_calendar_paths(): Границы календаря, английские месяцы и закрепление пути
-#
 # -> test_invalid_settings(): Ошибки настроек до создания файлов
-#
 # -> test_daily_switch_and_close(): Переключение вперёд/назад, append и окончательное закрытие
-#
 # -> test_switch_failure(): Отказ нового пути не перенаправляет запись в старый файл
-#
 # -> test_concurrent_records(): Потоки не смешивают записи разных дней
-#
 # -> test_watcher_daily_lifecycle(): Владение handler, rollback и синхронный/async lifecycle
 #    Вложенные объявления:
 #    -> write(): Проверка обработчика в запущенном watcher
@@ -120,7 +115,7 @@ def test_calendar_paths(
               "July", "August", "September", "October", "November", "December")
     stamp = datetime(2028, month, 1, tzinfo=timezone.utc).timestamp()
     path = config.path_for(stamp)
-    expected = tmp_path / "log" / "2028" / f"{month:02d}. {months[month-1]}"
+    expected = tmp_path / "log" / "2028" / f"{month:02d}. {months[month - 1]}"
     assert path == expected / f"application_log_28{month:02d}01.txt"
     assert not (tmp_path / "log").exists()
 

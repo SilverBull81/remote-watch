@@ -1,10 +1,10 @@
 ﻿# Приём исходных сообщений Telegram с проверкой отправителя и чата.
 #
-# Version 1.0.4
+# Version 1.0.5
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261015-111157
+# Дата и время последнего изменения: 261222-114826
 #
 # Классы:
 # -> TelegramCommandConfig: Настройки единственного получателя сообщений bot
@@ -13,7 +13,7 @@
 #
 # -> TelegramCommandProvider: Получатель исходных пользовательских сообщений Telegram
 #    Конструктор:
-#    -> __init__(): Подготовка состояния объекта.
+#    -> __init__(): Сохранение настроек чтения до обращения к Telegram
 #    Интерфейс:
 #    -> open(): Открытие ресурсов и проверка владения
 #    -> poll(): Получение ограниченной порции неподтверждённых событий
@@ -321,14 +321,14 @@ class TelegramCommandProvider:
         """
         Accept original human messages while acknowledging unsupported Telegram update types safely.
 
-        :param value: Untrusted configuration or provider value under validation.
+        :param value: Single update object from the Telegram response.
         :type value: object
 
         :return: Bounded provider event with verified routing fields.
         :rtype: SourceEvent
         """
 
-        # value — проверяемое значение настроек либо ответа провайдера.
+        # value — одно обновление Telegram со сведениями об отправителе и чате.
 
         if type(value) is not dict or type(value.get("update_id")) is not int or value["update_id"] < 0:
             raise CommandError("invalid")
