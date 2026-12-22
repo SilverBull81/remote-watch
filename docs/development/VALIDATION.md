@@ -1,15 +1,16 @@
 ﻿# Проверки и статус выпуска
 
-Version 1.1.6
+Version 1.1.7
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261222-114826
+Дата и время последнего изменения: 261222-131016
 
 ## Опубликованные выпуски и покрытие
 
 | Выпуск | Уровень проверки | Свидетельство |
 | --- | --- | --- |
+| 1.5.2 | Локальные проверки запуска и остановки, Ruff, оформление, документация и чистая установка core/extras | [Заметки к выпуску](https://github.com/SilverBull81/remote-watch/releases/tag/v1.5.2) |
 | 1.5.1 | Локальные Ruff, оформление, документация и чистая установка core/extras из wheel, собранного из sdist | [Заметки к выпуску](https://github.com/SilverBull81/remote-watch/releases/tag/v1.5.1) |
 | 1.5.0 | Полная матрица Windows/Linux, Python 3.10/3.12, core/extras для коммита `0c625fd` | [GitHub Actions 51009114128](https://github.com/SilverBull81/remote-watch/actions/runs/51009114128) |
 

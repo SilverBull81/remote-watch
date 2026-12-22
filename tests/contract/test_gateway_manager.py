@@ -1,10 +1,10 @@
 ﻿# Проверки владения процессами, heartbeat, локального управления и оповещений manager.
 #
-# Version 1.0.5
+# Version 1.0.6
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261222-114826
+# Дата и время последнего изменения: 261222-131016
 #
 # Функции:
 # -> wait_state(): Ограниченное ожидание состояния без жёсткого sleep.
@@ -178,9 +178,11 @@ def test_real_notification_lifecycle(
         """
 
         manager = GatewayManager(setup_deployment)
+        manager._alerts.notify_started = Mock(wraps=manager._alerts.notify_started)
         task = asyncio.create_task(manager.run())
         try:
             await wait_state(manager, "ready")
+            manager._alerts.notify_started.assert_called_once_with(degraded=False)
             state = await control_request(setup_deployment, "status")
             assert state["ingress"] == "unverified" and state["caddy_mode"] == "external"
             child = manager.children["notifications"]
@@ -191,6 +193,7 @@ def test_real_notification_lifecycle(
                 assert monotonic() < end, manager.status()
                 await asyncio.sleep(.03)
             assert first.poll() is not None and child.restarts == 1
+            manager._alerts.notify_started.assert_called_once_with(degraded=False)
             other = GatewayManager(setup_deployment)
             with pytest.raises(Exception):
                 await other.run()
@@ -388,7 +391,9 @@ def test_startup_rollback(
     bad.write_text("{}", encoding="utf-8")
     config = replace(setup_deployment, commands=ComponentConfig(bad, setup_deployment.notifications.port + 1))
     manager = GatewayManager(config)
+    manager._alerts.notify_started = Mock(wraps=manager._alerts.notify_started)
     assert asyncio.run(manager.run()) == 1
+    manager._alerts.notify_started.assert_not_called()
     assert all(child.process.poll() is not None for child in manager.children.values())
     assert not (config.control_dir / "runtime.json").exists()
 #------------------------------------------------------------------------------------------------------------------

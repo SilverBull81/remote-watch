@@ -1,10 +1,10 @@
 ﻿# Проверки комплекта установки, сохранения рабочих данных и безопасного CLI.
 #
-# Version 1.0.5
+# Version 1.0.6
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261222-114826
+# Дата и время последнего изменения: 261222-131016
 #
 # Тесты:
 # -> test_new_installation(): Согласованность новой установки и отсутствие побочных действий
@@ -113,7 +113,7 @@ def test_new_installation(
     for example in (root / "config/examples").glob("*.json"):
         raw = example.read_bytes()
         settings = json.loads(raw)
-        expected = json.dumps(settings, indent=4, ensure_ascii=False) + "\n"
+        expected = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
         assert raw == expected.replace("\n", "\r\n").encode("utf-8")
         if "client" in example.name:
             assert settings["endpoint"] == options.endpoint

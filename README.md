@@ -1,10 +1,10 @@
 ﻿# Remote Watch
 
-Version 1.5.8
+Version 1.5.9
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261222-114826
+Дата и время последнего изменения: 261222-131016
 
 Remote Watch подключает обычный Python `logging.Logger` к уведомлениям в Telegram
 и ntfy и позволяет управлять приложением через собственные команды в мессенджере.
@@ -21,7 +21,7 @@ Python 3.10+, Windows и Linux. Core не имеет обязательных ru
 
 ```console
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install "remote-watch[telegram] @ git+https://github.com/SilverBull81/remote-watch.git@v1.5.1"
+.venv\Scripts\python.exe -m pip install "remote-watch[telegram] @ git+https://github.com/SilverBull81/remote-watch.git@v1.5.2"
 ```
 
 В Linux вместо `.venv\Scripts\python.exe` используйте `.venv/bin/python`.
@@ -71,7 +71,7 @@ logger задаёт приложение. Создание watcher не запу
 подробности и переход существующего JSON — в [настройках](docs/CONFIGURATION.md).
 
 ```console
-python -m pip install "remote-watch[gateway,commands,telegram,ntfy] @ git+https://github.com/SilverBull81/remote-watch.git@v1.5.1"
+python -m pip install "remote-watch[gateway,commands,telegram,ntfy] @ git+https://github.com/SilverBull81/remote-watch.git@v1.5.2"
 python -m remote_watch.gateway_server.deploy --directory ./gateway --endpoint https://gateway.example.test:8443 --dry-run
 ```
 
@@ -86,5 +86,5 @@ Deploy создаёт комплект, но ничего не запускае�
 Уведомления не являются постоянной очередью: при переполнении, истечении TTL или
 остановке возможны потери. Приём сообщения провайдером не означает показ на телефоне.
 Неопределённый исход команды сохраняется как UNKNOWN; callback автоматически не повторяется.
-Версия **1.5.1** доступна на [GitHub Releases](https://github.com/SilverBull81/remote-watch/releases/tag/v1.5.1).
+Версия **1.5.2** доступна на [GitHub Releases](https://github.com/SilverBull81/remote-watch/releases/tag/v1.5.2).
 Код, документация и иконка поставляются под лицензией [MIT](LICENSE).

@@ -1,27 +1,27 @@
 {
-    "schema_version": 2,
-    "endpoint": "https://gateway.example.test:8443",
-    "ca_file": "../secrets/root-ca.crt",
-    "identity": {
-        "service": "app1",
-        "environment": "production",
-        "region": "region-1",
-        "host": "app-host",
-        "instance_id": "one"
-    },
-    "notifications": {
-        "gateway_token_env": "RW_NOTIFICATION_APP1_TOKEN",
-        "remote_recipients": [
-            "app1-telegram"
-        ]
-    },
-    "commands": {
-        "gateway_token_env": "RW_COMMAND_APP1_TOKEN",
-        "scopes": [
-            "command:status",
-            "command:check_load",
-            "command:resume_load",
-            "command:suspend_load"
-        ]
-    }
+  "schema_version": 2,
+  "endpoint": "https://gateway.example.test:8443",
+  "ca_file": "../secrets/root-ca.crt",
+  "identity": {
+    "service": "app1",
+    "environment": "production",
+    "region": "region-1",
+    "host": "app-host",
+    "instance_id": "one"
+  },
+  "notifications": {
+    "gateway_token_env": "RW_NOTIFICATION_APP1_TOKEN",
+    "remote_recipients": [
+      "app1-telegram"
+    ]
+  },
+  "commands": {
+    "gateway_token_env": "RW_COMMAND_APP1_TOKEN",
+    "scopes": [
+      "command:status",
+      "command:check_load",
+      "command:resume_load",
+      "command:suspend_load"
+    ]
+  }
 }

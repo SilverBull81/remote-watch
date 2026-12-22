@@ -1,62 +1,62 @@
 {
-    "schema_version": 2,
-    "state_dir": "../data/commands",
-    "command_sets": {
-        "control": [
-            "command:status",
-            "command:check_load",
-            "command:suspend_load",
-            "command:resume_load"
-        ]
-    },
-    "app_clients": [
-        {
-            "name": "one",
-            "instances": {
-                "one": {
-                    "service": "app1",
-                    "environment": "production",
-                    "region": "region-1",
-                    "host": "app-host",
-                    "instance_id": "one"
-                }
-            },
-            "command_set": "control",
-            "gateway_token_env": "RW_COMMAND_APP1_TOKEN"
+  "schema_version": 2,
+  "state_dir": "../data/commands",
+  "command_sets": {
+    "control": [
+      "command:status",
+      "command:check_load",
+      "command:suspend_load",
+      "command:resume_load"
+    ]
+  },
+  "app_clients": [
+    {
+      "name": "one",
+      "instances": {
+        "one": {
+          "service": "app1",
+          "environment": "production",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "one"
         }
-    ],
-    "remote_command_sources": [
-        {
-            "source_name": "telegram",
-            "provider": "telegram",
-            "display_mode": "full",
-            "settings": {
-                "telegram_token_env": "RW_TELEGRAM_BOT_TOKEN"
-            },
-            "sender_access": [
-                {
-                    "user_id": "123456789",
-                    "chat_id": "123456789",
-                    "app_client_instances": [
-                        "one"
-                    ],
-                    "command_set": "control"
-                }
-            ]
-        }
-    ],
-    "trusted_time": {
-        "sources": [
-            {
-                "provider": "utctime",
-                "accuracy": 1.0,
-                "timeout": 2.0
-            },
-            {
-                "provider": "timeapi",
-                "accuracy": 1.0,
-                "timeout": 2.0
-            }
-        ]
+      },
+      "command_set": "control",
+      "gateway_token_env": "RW_COMMAND_APP1_TOKEN"
     }
+  ],
+  "remote_command_sources": [
+    {
+      "source_name": "telegram",
+      "provider": "telegram",
+      "display_mode": "full",
+      "settings": {
+        "telegram_token_env": "RW_TELEGRAM_BOT_TOKEN"
+      },
+      "sender_access": [
+        {
+          "user_id": "123456789",
+          "chat_id": "123456789",
+          "app_client_instances": [
+            "one"
+          ],
+          "command_set": "control"
+        }
+      ]
+    }
+  ],
+  "trusted_time": {
+    "sources": [
+      {
+        "provider": "utctime",
+        "accuracy": 1.0,
+        "timeout": 2.0
+      },
+      {
+        "provider": "timeapi",
+        "accuracy": 1.0,
+        "timeout": 2.0
+      }
+    ]
+  }
 }

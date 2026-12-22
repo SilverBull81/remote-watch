@@ -1,10 +1,10 @@
 ﻿# Управление собственными процессами gateway и закрытый локальный канал состояния.
 #
-# Version 1.1.3
+# Version 1.1.4
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261222-114826
+# Дата и время последнего изменения: 261222-131016
 #
 # Классы:
 # -> StatusLog: Ограниченный журнал с безопасным признаком ошибки записи
@@ -362,6 +362,7 @@ class GatewayManager:
                 await self._spawn(child)
             started = False
             while not self.stop_event.is_set():
+                was_started = started
                 await self._tick(started)
                 if not started:
                     # Пригодный hub с одним остановленным читателем уже обслуживает
@@ -382,6 +383,16 @@ class GatewayManager:
                               and not self._alerts_failed and not handler.failed
                               and (self._tray is None or self._tray.ready)
                               else "degraded") if started else "starting"
+
+                # Отмечаем успешный запуск manager один раз, включая допустимый source_partial.
+                # Оповещение использует собственные очереди и не задерживает готовность компонентов.
+                if started and not was_started and not self.stop_event.is_set() and not self._alerts_failed:
+                    try:
+                        self._alerts.notify_started(degraded=self.state == "degraded")
+                    except Exception:
+                        self._alerts_failed = True
+                        self.state = "degraded"
+
                 self._report()
                 try:
                     await asyncio.wait_for(self.stop_event.wait(),

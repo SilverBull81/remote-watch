@@ -1,77 +1,77 @@
 {
-    "schema_version": 2,
-    "state_dir": "../data/commands",
-    "command_sets": {
-        "control": [
-            "command:status",
-            "command:check_load",
-            "command:suspend_load",
-            "command:resume_load"
-        ]
+  "schema_version": 2,
+  "state_dir": "../data/commands",
+  "command_sets": {
+    "control": [
+      "command:status",
+      "command:check_load",
+      "command:suspend_load",
+      "command:resume_load"
+    ]
+  },
+  "app_clients": [
+    {
+      "name": "one",
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
+      "instances": {
+        "one": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "one"
+        }
+      },
+      "command_set": "control"
     },
-    "app_clients": [
-        {
-            "name": "one",
-            "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
-            "instances": {
-                "one": {
-                    "service": "app1",
-                    "environment": "test",
-                    "region": "region-1",
-                    "host": "app-host",
-                    "instance_id": "one"
-                }
-            },
-            "command_set": "control"
-        },
-        {
-            "name": "two",
-            "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
-            "instances": {
-                "two": {
-                    "service": "app1",
-                    "environment": "test",
-                    "region": "region-1",
-                    "host": "app-host",
-                    "instance_id": "two"
-                }
-            },
-            "command_set": "control"
+    {
+      "name": "two",
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
+      "instances": {
+        "two": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "two"
         }
-    ],
-    "remote_command_sources": [
-        {
-            "source_name": "telegram",
-            "provider": "telegram",
-            "display_mode": "full",
-            "settings": {
-                "telegram_token": "12345:REPLACE_WITH_YOUR_TELEGRAM_BOT_TOKEN"
-            },
-            "sender_access": [
-                {
-                    "user_id": "123456789",
-                    "chat_id": "123456789",
-                    "app_client_instances": [
-                        "one",
-                        "two"
-                    ],
-                    "command_set": "control"
-                }
-            ]
-        }
-    ],
-    "trusted_time": {
-        "sources": [
-            {
-                "provider": "utctime",
-                "accuracy": 1.0,
-                "timeout": 2.0
-            },
-            {
-                "provider": "timeapi",
-                "accuracy": 1.0,
-                "timeout": 2.0
-            }
-        ]
+      },
+      "command_set": "control"
     }
+  ],
+  "remote_command_sources": [
+    {
+      "source_name": "telegram",
+      "provider": "telegram",
+      "display_mode": "full",
+      "settings": {
+        "telegram_token": "12345:REPLACE_WITH_YOUR_TELEGRAM_BOT_TOKEN"
+      },
+      "sender_access": [
+        {
+          "user_id": "123456789",
+          "chat_id": "123456789",
+          "app_client_instances": [
+            "one",
+            "two"
+          ],
+          "command_set": "control"
+        }
+      ]
+    }
+  ],
+  "trusted_time": {
+    "sources": [
+      {
+        "provider": "utctime",
+        "accuracy": 1.0,
+        "timeout": 2.0
+      },
+      {
+        "provider": "timeapi",
+        "accuracy": 1.0,
+        "timeout": 2.0
+      }
+    ]
+  }
 }

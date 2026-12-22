@@ -1,10 +1,10 @@
 ﻿# Проверка публичных инструкций, ссылок, примеров и границы private-документации.
 #
-# Version 1.0.2
+# Version 1.0.3
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261222-114826
+# Дата и время последнего изменения: 261222-131016
 #
 # Функции:
 # -> main(): Проверка пользовательских документов и поставляемых шаблонов
@@ -62,7 +62,7 @@ def main() -> int:
             value = json.loads(text)
             if raw.startswith(b"\xef\xbb\xbf"):
                 raise ValueError
-            expected = json.dumps(value, ensure_ascii=False, indent=4) + "\n"
+            expected = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
             if text != expected.replace("\n", "\r\n"):
                 issues.append(f"{path.relative_to(root).as_posix()}: json_example_layout")
             if re.search(r"\b(?:ru|lv|spambot)\b|C:[/\\]+Work[/\\]+", text, re.IGNORECASE):

@@ -1,10 +1,10 @@
 ﻿# Проверки командного процесса под manager и восстановления источника без живых провайдеров.
 #
-# Version 1.1.3
+# Version 1.1.4
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261222-114826
+# Дата и время последнего изменения: 261222-131016
 #
 # Тесты:
 # -> test_command_process(): Настоящий hub и SQLite с подставным временем и входящим провайдером.
@@ -206,10 +206,12 @@ raise SystemExit(main())
                              commands=ComponentConfig(config_path, commands_socket.getsockname()[1]))
 
             manager = GatewayManager(config)
+            manager._alerts.notify_started = Mock(wraps=manager._alerts.notify_started)
             task = asyncio.create_task(manager.run())
             expected = "degraded" if partial else "ready"
             try:
                 await wait_state(manager, expected)
+                manager._alerts.notify_started.assert_called_once_with(degraded=partial)
                 neighbor = manager.children["notifications"].process if both else None
                 child = manager.children["commands"]
                 old = child.process

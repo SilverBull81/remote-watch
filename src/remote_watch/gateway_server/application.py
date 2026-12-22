@@ -1,10 +1,10 @@
 ﻿# Настройки интерфейса и независимых оповещений владельца gateway server.
 #
-# Version 1.1.1
+# Version 1.1.2
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261222-114826
+# Дата и время последнего изменения: 261222-131016
 #
 # Классы:
 # -> ApplicationConfig: Трей, ротация журналов и прямые каналы владельца
@@ -19,6 +19,7 @@
 #    Интерфейс:
 #    -> start(): Подготовка ресурсов и запуск фоновой работы
 #    -> observe(): Учёт сбоя или восстановления с ограничением повторов
+#    -> notify_started(): Одно сообщение после готовности компонентов
 #    -> notify_stopping(): Одно сообщение о плановой остановке без выдержки
 #    -> close(): Освобождение только собственных ресурсов
 #    -> stats(): Счётчики попыток доставки служебных оповещений
@@ -309,6 +310,7 @@ class OperatorAlerts:
         self._troubled: set[str] = set()
         self._since: dict[str, float] = {}
         self._announced: set[str] = set()
+        self._start_notified = False
         self._stop_notified = False
     #--------------------------------------------------------------------------------------------------------------
 
@@ -430,6 +432,36 @@ class OperatorAlerts:
             self.logger.log(logging.INFO if state == "ready" else logging.ERROR,
                             operator_notice(name, state, reason, sources=details, duration=duration,
                                             source_labels=labels))
+    #--------------------------------------------------------------------------------------------------------------
+
+    #--------------------------------------------------------------------------------------------------------------
+    # ИНТЕРФЕЙС : Одно сообщение после готовности компонентов
+    #--------------------------------------------------------------------------------------------------------------
+    def notify_started(
+        self,
+        *,
+        degraded: bool,
+        ) -> None:
+
+        """
+        Queue one startup notice through the configured bounded direct destinations.
+
+        :param degraded: Whether the manager is serving with a reported degradation.
+        :type degraded: bool
+        """
+
+        # degraded — указываем состояние на момент успешного запуска.
+
+        if self._start_notified:
+            return
+
+        # Служебное сообщение о запуске отправляется сразу, независимо от выдержки отказов.
+        self._start_notified = True
+        message = "Remote Watch gateway\nGateway server has started."
+        if degraded:
+            message += "\nGateway status: degraded."
+
+        self.logger.info(message)
     #--------------------------------------------------------------------------------------------------------------
 
     #--------------------------------------------------------------------------------------------------------------

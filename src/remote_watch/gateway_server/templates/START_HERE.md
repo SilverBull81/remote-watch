@@ -1,10 +1,10 @@
 ﻿# Gateway server: первый запуск
 
-Version 1.1.4
+Version 1.1.5
 
 Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 
-Дата и время последнего изменения: 261222-114826
+Дата и время последнего изменения: 261222-131016
 
 Комплект создан remote-watch **@@VERSION@@**. Он не устанавливает зависимости,
 не запускает процессы, не регистрирует службы и не читает environment credentials.
@@ -29,6 +29,7 @@ config/command_gateway.local.json; для нового managed Caddy — config/
    Служебные получатели задаются в application.alerts.remote_recipients; [] отключает их.
    Укажите полный список либо объект {"from_notification_gateway": ["app1-telegram"]}
    с именами из notification gateway. У объекта можно задать display_mode: "text".
+   Успешный запуск и плановая остановка ставят отдельные сообщения без выдержки cooldown/grace_period.
 3. Заполните config/notification_gateway.local.json: remote_recipients и app_clients.
    В allowed_remote_recipients перечислите имена нужных получателей.
 4. Заполните config/command_gateway.local.json: в app_clients задайте instances

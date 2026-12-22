@@ -1,12 +1,13 @@
-﻿# Плановая остановка gateway: однократное оповещение и завершение очистки при ошибках сети.
+﻿# Оповещения о запуске и остановке gateway и завершение очистки при ошибках доставки.
 #
-# Version 1.0.0
+# Version 1.0.1
 #
 # Автор: Sergey Fundobny (silverbull@mail.ru) + GPT-6
 #
-# Дата и время последнего изменения: 261103-083907
+# Дата и время последнего изменения: 261222-131016
 #
 # Тесты:
+# -> test_start_notice(): Однократное оповещение о запуске и его состоянии
 # -> test_stop_notice(): Плановое сообщение не ждёт cooldown или grace_period
 # -> test_shutdown_cleanup(): Откат не выдаётся за плановый stop; отказ оповещения не мешает очистке
 
@@ -32,6 +33,44 @@ from remote_watch.gateway_server.manager import GatewayManager
 #******************************************************************************************************************
 # ТЕСТЫ
 #******************************************************************************************************************
+
+#------------------------------------------------------------------------------------------------------------------
+# ТЕСТ : Однократное оповещение о запуске и его состоянии
+#------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("degraded", [False, True])
+def test_start_notice(
+    caplog: pytest.LogCaptureFixture,
+    degraded: bool,
+    ) -> None:
+
+    """
+    Announce successful startup once, including a degraded startup, without waiting for incident cooldown.
+
+    :param caplog: Captured local logger messages.
+    :type caplog: pytest.LogCaptureFixture
+
+    :param degraded: Whether startup completed with a known component degradation.
+    :type degraded: bool
+    """
+
+    # caplog — проверяем сообщение до передачи настроенным каналам.
+    # degraded — запуск принят, но не все компоненты в норме.
+
+    alerts = OperatorAlerts(ApplicationConfig(cooldown=86400, grace_period=3600))
+    alerts.logger.addHandler(caplog.handler)
+    alerts.observe("commands", "degraded", "time_unavailable", 0)
+    alerts.notify_started(degraded=degraded)
+    alerts.notify_started(degraded=degraded)
+    alerts.notify_stopping()
+
+    startup, shutdown = [record.getMessage() for record in caplog.records]
+    expected = "Remote Watch gateway\nGateway server has started."
+    if degraded:
+        expected += "\nGateway status: degraded."
+
+    assert startup == expected
+    assert "planned shutdown" in shutdown
+#------------------------------------------------------------------------------------------------------------------
 
 #------------------------------------------------------------------------------------------------------------------
 # ТЕСТ : Плановое сообщение не ждёт cooldown или grace_period

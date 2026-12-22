@@ -1,82 +1,82 @@
 {
-    "schema_version": 2,
-    "state_dir": "../data/commands",
-    "command_sets": {
-        "control": [
-            "command:status",
-            "command:check_load",
-            "command:suspend_load",
-            "command:resume_load"
-        ]
+  "schema_version": 2,
+  "state_dir": "../data/commands",
+  "command_sets": {
+    "control": [
+      "command:status",
+      "command:check_load",
+      "command:suspend_load",
+      "command:resume_load"
+    ]
+  },
+  "app_clients": [
+    {
+      "name": "one",
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
+      "instances": {
+        "one": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "one"
+        }
+      },
+      "command_set": "control"
     },
-    "app_clients": [
-        {
-            "name": "one",
-            "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_ONE_32_PLUS",
-            "instances": {
-                "one": {
-                    "service": "app1",
-                    "environment": "test",
-                    "region": "region-1",
-                    "host": "app-host",
-                    "instance_id": "one"
-                }
-            },
-            "command_set": "control"
-        },
-        {
-            "name": "two",
-            "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
-            "instances": {
-                "two": {
-                    "service": "app1",
-                    "environment": "test",
-                    "region": "region-1",
-                    "host": "app-host",
-                    "instance_id": "two"
-                }
-            },
-            "command_set": "control"
+    {
+      "name": "two",
+      "gateway_token": "REPLACE_WITH_RANDOM_COMMAND_SECRET_TWO_32_PLUS",
+      "instances": {
+        "two": {
+          "service": "app1",
+          "environment": "test",
+          "region": "region-1",
+          "host": "app-host",
+          "instance_id": "two"
         }
-    ],
-    "remote_command_sources": [
-        {
-            "source_name": "ntfy",
-            "provider": "ntfy",
-            "display_mode": "full",
-            "settings": {
-                "endpoint": "https://ntfy.sh",
-                "topic": "REPLACE-private-commands",
-                "reply_topic": "REPLACE-private-replies",
-                "actor_id": "owner",
-                "private_topic_confirmed": true,
-                "ntfy_token": "REPLACE_WITH_YOUR_PRIVATE_NTFY_TOKEN"
-            },
-            "sender_access": [
-                {
-                    "actor_id": "owner",
-                    "conversation_id": "REPLACE-private-commands",
-                    "app_client_instances": [
-                        "one",
-                        "two"
-                    ],
-                    "command_set": "control"
-                }
-            ]
-        }
-    ],
-    "trusted_time": {
-        "sources": [
-            {
-                "provider": "utctime",
-                "accuracy": 1.0,
-                "timeout": 2.0
-            },
-            {
-                "provider": "timeapi",
-                "accuracy": 1.0,
-                "timeout": 2.0
-            }
-        ]
+      },
+      "command_set": "control"
     }
+  ],
+  "remote_command_sources": [
+    {
+      "source_name": "ntfy",
+      "provider": "ntfy",
+      "display_mode": "full",
+      "settings": {
+        "endpoint": "https://ntfy.sh",
+        "topic": "REPLACE-private-commands",
+        "reply_topic": "REPLACE-private-replies",
+        "actor_id": "owner",
+        "private_topic_confirmed": true,
+        "ntfy_token": "REPLACE_WITH_YOUR_PRIVATE_NTFY_TOKEN"
+      },
+      "sender_access": [
+        {
+          "actor_id": "owner",
+          "conversation_id": "REPLACE-private-commands",
+          "app_client_instances": [
+            "one",
+            "two"
+          ],
+          "command_set": "control"
+        }
+      ]
+    }
+  ],
+  "trusted_time": {
+    "sources": [
+      {
+        "provider": "utctime",
+        "accuracy": 1.0,
+        "timeout": 2.0
+      },
+      {
+        "provider": "timeapi",
+        "accuracy": 1.0,
+        "timeout": 2.0
+      }
+    ]
+  }
 }
